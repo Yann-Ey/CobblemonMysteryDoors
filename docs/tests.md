@@ -14,6 +14,7 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 - **OK** : porte dorée, préparation, `/pret` sans être opérateur, combat 6 contre 6 joué jusqu'au bout dans un stade d'essai, victoire, défaite et bilan.
 - **OK** : les cris des Pokémon sont bien lancés par le jeu (dans le journal, pas à l'oreille).
 - **OK** : le vrai jar avec Sodium, Iris et le shader Complementary Reimagined (écrans et indices lisibles).
+- **OK** : menu en stand, enseignes, manches et chrono, jokers restants, notifications, touche H, sur une partie de 3 manches jouée jusqu'à la victoire (sans shader).
 
 ## À voir en jeu (NON TESTÉ)
 - P1. Stade réel (fichier absent du cloud).

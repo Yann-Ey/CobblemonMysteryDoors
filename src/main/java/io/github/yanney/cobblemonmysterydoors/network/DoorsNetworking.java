@@ -7,7 +7,7 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 
-/** Paquets : menu de début de partie, portes de la manche, choix d'une porte. */
+/** Paquets : menu de début de partie, portes de la manche, affichage de jeu, choix d'une porte. */
 public final class DoorsNetworking {
     private DoorsNetworking() {}
 
@@ -15,6 +15,9 @@ public final class DoorsNetworking {
         PayloadTypeRegistry.playS2C().register(OpenSetupPayload.TYPE, OpenSetupPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BoardPayload.TYPE, BoardPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(OpenDoorPayload.TYPE, OpenDoorPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(HudPayload.TYPE, HudPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(NoticePayload.TYPE, NoticePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(SignPayload.TYPE, SignPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(StartGamePayload.TYPE, StartGamePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PickPayload.TYPE, PickPayload.CODEC);
         // Fabric appelle ces récepteurs sur le fil du serveur.

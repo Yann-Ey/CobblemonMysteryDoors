@@ -1,5 +1,6 @@
 package io.github.yanney.cobblemonmysterydoors.game;
 
+import com.cobblemon.mod.common.CobblemonItems;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
 import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
@@ -9,6 +10,7 @@ import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
 import io.github.yanney.cobblemonmysterydoors.network.DoorsNetworking;
+import io.github.yanney.cobblemonmysterydoors.network.HudPayload;
 import io.github.yanney.cobblemonmysterydoors.network.OpenDoorPayload;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -18,12 +20,11 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.world.BossEvent;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -49,6 +50,8 @@ public final class GameManager {
     public enum Phase { NONE, BUILD, INTRO, THINK, SWAP, OPEN, RESULT, PREP, STADIUM }
 
     private static final int INTRO_TICKS = 120;
+    /** Les notifications d'aide restent plus longtemps que les autres. */
+    private static final int HELP_TICKS = 300;
     /** Une porte s'ouvre toutes les 2,5 s : les deux refusées, puis la choisie. */
     private static final int OPEN_INTERVAL = 50;
     private static final int STEP_TICKS = 5;
@@ -68,7 +71,6 @@ public final class GameManager {
     private static final Map<UUID, Origin> ORIGINS = new HashMap<>();
     private static Random random = new Random();
     private static Long forcedSeed;
-    private static ServerBossEvent bar;
     private static UUID lastWinner;
     private static boolean lastFinished;
 
@@ -155,8 +157,6 @@ public final class GameManager {
             Parties.stopBattle(p);
             Parties.storeAway(p);
         }
-        bar = new ServerBossEvent(Component.empty(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
-        for (ServerPlayer p : srv.getPlayerList().getPlayers()) bar.addPlayer(p);
         Plateau.startBuilding(level());
         enter(Phase.BUILD, 0);
         CobblemonMysteryDoors.LOGGER.info("Partie lancée : graine {}, indices {}", seed, clues);
@@ -174,7 +174,7 @@ public final class GameManager {
     private static void enter(Phase next, int ticks) {
         phase = next;
         left = total = ticks;
-        updateBar();
+        sendHud();
         sendBoards();
     }
 
@@ -224,7 +224,6 @@ public final class GameManager {
         }
         if (phase == Phase.OPEN) tickOpening(total - left);
         if (phase == Phase.THINK && left <= 100 && left % 20 == 0) Say.soundAll(srv, SoundEvents.NOTE_BLOCK_HAT, 1.5f);
-        if (left % 20 == 0) updateBar();
         if (left-- > 0) return;
         switch (phase) {
             case INTRO -> newRound();
@@ -252,8 +251,12 @@ public final class GameManager {
         Say.titleAll(server, Say.t("game.title").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
                 Say.t("game.subtitle", clues.size()));
         Say.soundAll(server, SoundEvents.RAID_HORN, 1.3f);
-        Say.chat(server, Say.t("game.rules").copy().withStyle(ChatFormatting.YELLOW));
-        if (cfg().bet) Say.chat(server, Say.t("game.rules_bet").copy().withStyle(ChatFormatting.AQUA));
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            if (p == null) continue;
+            Say.note(p, Tool.KEY.item(), Say.t("game.rules", Component.keybind("key.use")), HELP_TICKS);
+            if (cfg().bet) Say.note(p, Items.NETHER_STAR, Say.t("game.rules_bet"), HELP_TICKS);
+        }
         enter(Phase.INTRO, INTRO_TICKS);
     }
 
@@ -294,7 +297,7 @@ public final class GameManager {
         for (Lane l : LANES) {
             if (l.pick >= 0) continue;
             l.pick = random.nextInt(Plateau.DOORS);
-            Say.chat(server, Say.t("pick.too_late", l.name).copy().withStyle(ChatFormatting.GRAY));
+            Say.noteAll(server, l.name, null, Say.t("pick.too_late"));
         }
         boolean canSwap = LANES.size() == 2 && LANES.stream().anyMatch(l -> l.jokers.contains(Tool.SWAP));
         if (!canSwap || cfg().swapSeconds == 0) {
@@ -309,7 +312,7 @@ public final class GameManager {
     private static void endSwap() {
         Lane a = LANES.get(0), b = LANES.get(1);
         if (a.wantsSwap && b.wantsSwap) {
-            Say.chat(server, Say.t("swap.cancelled").copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+            Say.noteAll(server, "", Tool.SWAP.item(), Say.t("swap.cancelled"));
         } else if (a.wantsSwap || b.wantsSwap) {
             Lane.Door kept = a.doors[a.pick];
             a.doors[a.pick] = b.doors[b.pick];
@@ -361,15 +364,13 @@ public final class GameManager {
 
     private static void reveal(Lane l, Lane.Door door) {
         ServerPlayer p = online(l.index);
-        MutableComponent name = Component.literal(FrenchNames.of(door.species));
-        ChatFormatting color = door.tier == SpeciesPool.GEM ? ChatFormatting.GREEN
+        ChatFormatting color = door.bonus ? ChatFormatting.GOLD : door.tier == SpeciesPool.GEM ? ChatFormatting.GREEN
                 : door.tier == SpeciesPool.DECENT ? ChatFormatting.YELLOW : ChatFormatting.RED;
-        Say.chat(server, Say.t(door.bonus ? "open.chat_bonus" : "open.chat", l.name, name.copy().withStyle(color)));
+        String key = door.bonus ? "open.bonus" : door.tier == SpeciesPool.GEM ? "open.gem"
+                : door.tier == SpeciesPool.DECENT ? "open.decent" : "open.trap";
+        Say.noteAll(server, l.name, door.bonus ? Items.NETHER_STAR : null,
+                Say.t(key, FrenchNames.of(door.species)).copy().withStyle(color));
         if (p == null) return;
-        // Au-dessus de la barre d'objets : un titre cacherait le Pokémon.
-        p.displayClientMessage(name.withStyle(color, ChatFormatting.BOLD).append(" · ").append(
-                Say.t(door.bonus ? "open.bonus" : door.tier == SpeciesPool.GEM ? "open.gem"
-                        : door.tier == SpeciesPool.DECENT ? "open.decent" : "open.trap")), true);
         Say.sound(p, door.bonus || door.tier == SpeciesPool.GEM ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE
                 : door.tier == SpeciesPool.DECENT ? SoundEvents.PLAYER_LEVELUP : SoundEvents.VILLAGER_NO, 1f);
     }
@@ -380,7 +381,7 @@ public final class GameManager {
             if (!l.jokers.contains(Tool.SECOND_CHANCE)) continue;
             chance = true;
             ServerPlayer p = online(l.index);
-            if (p != null) p.sendSystemMessage(Say.t("chance.offer").copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+            if (p != null) Say.note(p, Tool.SECOND_CHANCE.item(), Say.t("chance.offer"));
         }
         enter(Phase.RESULT, chance ? cfg().resultSeconds * 20 : Math.min(SHORT_RESULT_TICKS, cfg().resultSeconds * 20));
     }
@@ -415,12 +416,12 @@ public final class GameManager {
         switch (tool) {
             case KEY -> clickDoor(p);
             case SECOND_CLUE -> {
-                if (door < 0) p.displayClientMessage(Say.t("tool.aim"), true);
+                if (door < 0) Say.note(p, tool.item(), Say.t("tool.aim"));
                 else useSecondClue(p, door);
             }
             case SWAP -> useSwap(p);
             case SECOND_CHANCE -> {
-                if (door < 0) p.displayClientMessage(Say.t("tool.aim"), true);
+                if (door < 0) Say.note(p, tool.item(), Say.t("tool.aim"));
                 else useSecondChance(p, door);
             }
             case READY -> ready(p);
@@ -445,7 +446,7 @@ public final class GameManager {
         l.doors[door].bonus = cfg().bet && FrenchNames.matches(l.doors[door].species, guess);
         // Compté ici : après un échange forcé, le Pokémon deviné part chez l'adversaire, pas le mérite.
         if (l.doors[door].bonus) l.goodGuesses++;
-        Say.chat(server, Say.t(guess.isBlank() || !cfg().bet ? "pick.done" : "pick.done_bet", l.name).copy().withStyle(ChatFormatting.AQUA));
+        Say.noteAll(server, l.name, null, Say.t(guess.isBlank() || !cfg().bet ? "pick.done" : "pick.done_bet"));
         Say.soundAll(server, SoundEvents.UI_BUTTON_CLICK.value(), 0.8f);
         if (LANES.stream().allMatch(x -> x.pick >= 0)) left = 0;
         sendBoards();
@@ -484,20 +485,21 @@ public final class GameManager {
         l.pick = door;
         spend(p, l, Tool.SECOND_CHANCE);
         Plateau.cry(level(), l.index, door);
-        Say.chat(server, Say.t("chance.done", l.name, FrenchNames.of(l.doors[door].species)).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+        Say.noteAll(server, l.name, null, Say.t("chance.done", FrenchNames.of(l.doors[door].species)));
         sendBoards();
         return true;
     }
 
     private static boolean refuse(ServerPlayer p, Tool tool) {
-        p.displayClientMessage(Say.t("tool." + tool.id() + ".when").copy().withStyle(ChatFormatting.RED), true);
+        Say.note(p, tool.item(), Say.t("tool." + tool.id() + ".when").copy().withStyle(ChatFormatting.RED));
         return false;
     }
 
     private static void spend(ServerPlayer p, Lane l, Tool joker) {
         l.jokers.remove(joker);
         tools(p, l);
-        Say.chat(server, Say.t("tool.used", l.name, joker.title()).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+        Say.noteAll(server, l.name, joker.item(), joker.title());
+        sendHud();
         Say.soundAll(server, SoundEvents.ILLUSIONER_CAST_SPELL, 1.2f);
     }
 
@@ -506,7 +508,7 @@ public final class GameManager {
         if (phase != Phase.PREP || l == null || l.ready) return false;
         l.ready = true;
         tools(p, l);
-        Say.chat(server, Say.t("prep.ready", l.name).copy().withStyle(ChatFormatting.GREEN));
+        Say.noteAll(server, l.name, Tool.READY.item(), Say.t("prep.ready"));
         if (LANES.stream().allMatch(x -> x.ready)) left = Math.min(left, 0);
         return true;
     }
@@ -517,7 +519,7 @@ public final class GameManager {
         enter(Phase.PREP, DoorsConfig.get().game.prepSeconds * 20);
         refreshTools();
         Say.titleAll(server, Say.t("prep.title").copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Say.t("prep.subtitle"));
-        Say.chat(server, Say.t("prep.help").copy().withStyle(ChatFormatting.YELLOW));
+        prepHelp();
         Say.soundAll(server, SoundEvents.PLAYER_LEVELUP, 0.8f);
         if (DoorsConfig.get().game.giveItems) {
             for (Lane l : LANES) {
@@ -526,6 +528,18 @@ public final class GameManager {
             }
         }
         if (LANES.size() == 2) ArenaStructure.start(server);
+    }
+
+    /** Les touches utiles, telles que chaque joueur les a réglées. */
+    private static void prepHelp() {
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            if (p == null) continue;
+            Say.note(p, Items.WRITABLE_BOOK, Say.t("prep.moves", Component.keybind("key.cobblemon.summary")), HELP_TICKS);
+            Say.note(p, CobblemonItems.POKE_BALL, Say.t("prep.send_out", Component.keybind("key.cobblemon.throwpartypokemon")), HELP_TICKS);
+            Say.note(p, CobblemonItems.LEFTOVERS, Say.t("prep.give", Component.keybind("key.sneak"), Component.keybind("key.use")), HELP_TICKS);
+            Say.note(p, Tool.READY.item(), Say.t("prep.done", Component.keybind("key.use")), HELP_TICKS);
+        }
     }
 
     private static void giveItems(ServerPlayer p) {
@@ -576,7 +590,7 @@ public final class GameManager {
             if (p.isSpectator() && lane(p) == null) p.teleportTo(level, center.x, center.y + 4, center.z, p.getYRot(), p.getXRot());
         }
         Plateau.clearDisplays(level());
-        Say.titleAll(server, Say.t("arena.title").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Say.t("arena.subtitle"));
+        Say.titleAll(server, Say.t("arena.title").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Say.t("arena.subtitle", cfg.level));
         Say.soundAll(server, SoundEvents.RAID_HORN, 1f);
         FinalBattle.begin();
     }
@@ -593,8 +607,8 @@ public final class GameManager {
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 boolean lost = lane(p) != null && !p.getUUID().equals(winner);
                 Say.title(p, Say.t(lost ? "end.defeat" : "end.victory").copy()
-                                .withStyle(lost ? ChatFormatting.DARK_RED : ChatFormatting.GOLD, ChatFormatting.BOLD),
-                        Say.t("end.winner", name), 10, 120, 30);
+                                .withStyle(lost ? ChatFormatting.RED : ChatFormatting.GOLD, ChatFormatting.BOLD),
+                        Say.t("end.winner", name), 160);
                 Say.sound(p, lost ? SoundEvents.WITHER_DEATH : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f);
             }
             Say.chat(server, Say.t("end.winner", name).copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
@@ -629,15 +643,16 @@ public final class GameManager {
         Plateau.stopBuilding();
         Plateau.clearDisplays(level());
         FinalBattle.reset();
-        if (bar != null) bar.removeAllPlayers();
-        bar = null;
         for (Lane l : LANES) {
             ServerPlayer p = online(l.index);
             // Un joueur absent est remis en place à son retour (voir join).
             if (p != null) restore(p, onPlateau);
         }
         LANES.clear();
-        for (ServerPlayer p : srv.getPlayerList().getPlayers()) DoorsNetworking.send(p, BoardPayload.empty());
+        for (ServerPlayer p : srv.getPlayerList().getPlayers()) {
+            DoorsNetworking.send(p, BoardPayload.empty());
+            DoorsNetworking.send(p, HudPayload.none());
+        }
     }
 
     private static void restore(ServerPlayer p, boolean goBack) {
@@ -659,7 +674,6 @@ public final class GameManager {
             restore(p, true);
             return;
         }
-        bar.addPlayer(p);
         Lane l = lane(p);
         if (l != null && phase != Phase.BUILD && phase != Phase.STADIUM) {
             seat(p, l);
@@ -667,25 +681,25 @@ public final class GameManager {
         } else if (l == null && ORIGINS.containsKey(p.getUUID())) {
             restore(p, true);
         }
+        DoorsNetworking.send(p, hud());
         DoorsNetworking.send(p, board(p));
     }
 
-    private static void updateBar() {
-        if (bar == null) return;
-        String time = String.format("%d:%02d", secondsLeft() / 60, secondsLeft() % 60);
-        bar.setName(switch (phase) {
-            case BUILD -> Say.t("bar.build");
-            case INTRO -> Say.t("bar.intro");
-            case THINK -> Say.t("bar.think", round + 1, clues.size(), LANES.get(0).doors[0].clue.type().title(), time);
-            case SWAP -> Say.t("bar.swap", time);
-            case OPEN -> Say.t("bar.open");
-            case RESULT -> Say.t("bar.result", time);
-            case PREP -> Say.t("bar.prep", time);
-            default -> Say.t("bar.stadium");
-        });
-        bar.setColor(golden() && phase != Phase.PREP ? BossEvent.BossBarColor.YELLOW
-                : phase == Phase.SWAP ? BossEvent.BossBarColor.PURPLE : BossEvent.BossBarColor.RED);
-        bar.setProgress(total == 0 ? 1f : Math.max(0f, Math.min(1f, left / (float) total)));
+    private static void sendHud() {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) DoorsNetworking.send(p, hud());
+    }
+
+    private static HudPayload hud() {
+        boolean timed = phase == Phase.THINK || phase == Phase.SWAP || phase == Phase.RESULT || phase == Phase.PREP;
+        List<HudPayload.Player> players = new ArrayList<>();
+        for (Lane l : LANES) {
+            // Plus rien à jouer pendant la préparation et le combat.
+            List<String> jokers = phase == Phase.PREP || phase == Phase.STADIUM ? List.of()
+                    : l.jokers.stream().filter(t -> t != Tool.SWAP || LANES.size() > 1).sorted().map(t -> Say.id(t.item())).toList();
+            players.add(new HudPayload.Player(l.name, jokers));
+        }
+        int current = phase == Phase.PREP || phase == Phase.STADIUM ? clues.size() : Math.max(0, round);
+        return new HudPayload(true, current, clues.size(), cfg().goldenDoor, timed ? Math.max(0, left) : -1, players);
     }
 
     private static void sendBoards() {
