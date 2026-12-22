@@ -11,13 +11,15 @@ import net.minecraft.sounds.SoundEvent;
 
 /** Dernières portes reçues du serveur, chrono local et cris. */
 final class Board {
-    /** Les cris de la manche s'enchaînent, une porte après l'autre. */
-    private static final int CRY_START = 60, CRY_INTERVAL = 50, CRY_GLOW = 30;
+    /** Les cris ou les musiques de la manche s'enchaînent, une porte après l'autre. */
+    private static final int SOUND_START = 60, CRY_INTERVAL = 50, CRY_GLOW = 30, MUSIC_INTERVAL = 260, MUSIC_TICKS = 240;
 
     private static BoardPayload board = BoardPayload.empty();
     private static int left;
     private static int age;
     private static int crying = -1, cryLeft;
+    /** Le joueur a relancé une musique lui-même : les suivantes ne partent plus toutes seules. */
+    private static boolean musicByHand;
 
     private Board() {}
 
@@ -31,9 +33,17 @@ final class Board {
         if (!sameClues) {
             age = 0;
             ClueImages.clear();
+            MusicClip.clear();
+            musicByHand = false;
+            crying = -1;
         }
         board = payload;
         left = payload.ticksLeft();
+        for (int door = 0; mine(door) != null; door++) {
+            askMusic(mine(door).clue());
+            mine(door).extra().ifPresent(Board::askMusic);
+        }
+        if (!payload.thinking()) silence();
     }
 
     /**
@@ -49,13 +59,25 @@ final class Board {
         if (GameHud.running()) hideReminders();
         if (board.lanes().isEmpty()) return;
         if (left > 0) left--;
-        if (cryLeft > 0 && --cryLeft == 0) crying = -1;
+        if (cryLeft > 0 && --cryLeft == 0) silence();
+        MusicClip.tick();
         age++;
-        if (board.thinking() && age >= CRY_START && (age - CRY_START) % CRY_INTERVAL == 0) {
-            int door = (age - CRY_START) / CRY_INTERVAL;
-            BoardPayload.DoorView d = mine(door);
-            if (d != null && d.clue().type() == Clue.CRY) cry(door, d.clue());
-        }
+        if (!board.thinking() || age < SOUND_START || mine(0) == null) return;
+        Clue type = mine(0).clue().type();
+        int interval = type == Clue.CRY ? CRY_INTERVAL : MUSIC_INTERVAL;
+        if (!type.sound() || type == Clue.MUSIC && musicByHand || (age - SOUND_START) % interval != 0) return;
+        int door = (age - SOUND_START) / interval;
+        if (mine(door) != null) play(door, mine(door).clue());
+    }
+
+    private static void askMusic(ClueView clue) {
+        if (clue.type() == Clue.MUSIC) MusicClip.request(clue.keys().get(0));
+    }
+
+    private static void silence() {
+        crying = -1;
+        cryLeft = 0;
+        MusicClip.stop();
     }
 
     /** Une de mes portes, ou null (spectateur, pas de partie). */
@@ -79,7 +101,20 @@ final class Board {
         return lane == board.lane() && door == crying;
     }
 
-    static void cry(int door, ClueView clue) {
+    /** Bouton « réécouter ». */
+    static void replay(int door, ClueView clue) {
+        musicByHand = true;
+        play(door, clue);
+    }
+
+    private static void play(int door, ClueView clue) {
+        silence();
+        if (clue.type() == Clue.MUSIC) {
+            if (!MusicClip.play(clue.keys().get(0))) return;
+            crying = door;
+            cryLeft = MUSIC_TICKS;
+            return;
+        }
         ResourceLocation species = ResourceLocation.parse(clue.species());
         SoundEvent sound = SoundEvent.createVariableRangeEvent(species.withPath("pokemon." + species.getPath() + ".cry"));
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, 1f, 1f));

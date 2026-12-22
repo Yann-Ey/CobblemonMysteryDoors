@@ -31,10 +31,16 @@ public final class GameSetup {
     /** Joueurs choisis dans le menu, dans l'ordre des allées. */
     private static final UUID[] CHOSEN = new UUID[Plateau.LANES];
 
-    private static final Map<Clue, String> CLUE_ICONS = Map.of(Clue.EMOJI, "minecraft:sunflower", Clue.EYES, "minecraft:ender_eye",
-            Clue.TRAINER, "cobblemon:poke_ball", Clue.DEX, "minecraft:book", Clue.TAIL, "minecraft:fox_spawn_egg",
-            Clue.SHADOW, "minecraft:black_dye", Clue.LOOT, "minecraft:chest", Clue.CRY, "minecraft:note_block",
-            Clue.MOVE, "minecraft:blaze_powder", Clue.FEET, "minecraft:leather_boots");
+    private static final Map<Clue, String> CLUE_ICONS = Map.ofEntries(
+            Map.entry(Clue.EMOJI, "minecraft:sunflower"), Map.entry(Clue.EYES, "minecraft:ender_eye"),
+            Map.entry(Clue.TRAINER, "cobblemon:poke_ball"), Map.entry(Clue.INVERTED, "minecraft:ender_pearl"),
+            Map.entry(Clue.DEX, "minecraft:book"), Map.entry(Clue.TAIL, "minecraft:fox_spawn_egg"),
+            Map.entry(Clue.SHADOW, "minecraft:black_dye"), Map.entry(Clue.SHINY, "minecraft:nether_star"),
+            Map.entry(Clue.MOVESET, "minecraft:iron_sword"), Map.entry(Clue.LANGUAGE, "minecraft:globe_banner_pattern"),
+            Map.entry(Clue.CATEGORY, "minecraft:name_tag"), Map.entry(Clue.MUSIC, "minecraft:music_disc_cat"),
+            Map.entry(Clue.LOOT, "minecraft:chest"), Map.entry(Clue.CRY, "minecraft:note_block"),
+            Map.entry(Clue.MOVE, "minecraft:blaze_powder"), Map.entry(Clue.FEET, "minecraft:leather_boots"),
+            Map.entry(Clue.ABILITY, "minecraft:enchanted_book"), Map.entry(Clue.NUMBER, "minecraft:map"));
 
     private GameSetup() {}
 

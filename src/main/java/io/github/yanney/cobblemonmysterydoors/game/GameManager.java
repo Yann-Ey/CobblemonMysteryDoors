@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.pokemon.Species;
 import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
+import io.github.yanney.cobblemonmysterydoors.clue.Musics;
 import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
@@ -150,6 +151,7 @@ public final class GameManager {
         lastWinner = null;
         lastFinished = false;
         round = -1;
+        Musics.reload();
         clues = SpeciesPool.drawClues(cfg().rounds, cfg().goldenDoor, players.size(), random);
         for (ServerPlayer p : players) {
             LANES.add(new Lane(LANES.size(), p.getUUID(), p.getGameProfile().getName()));
@@ -268,12 +270,14 @@ public final class GameManager {
     private static void deal(Clue wanted) {
         boolean golden = golden();
         Clue clue = SpeciesPool.playable(round, golden, wanted, USED, LANES.size()) ? wanted : Clue.SHADOW;
+        Set<Species> heard = new HashSet<>();
         for (Lane l : LANES) {
             l.newRound();
             List<Integer> tiers = new ArrayList<>(List.of(SpeciesPool.GEM, SpeciesPool.DECENT, SpeciesPool.TRAP));
             Collections.shuffle(tiers, random);
             for (int d = 0; d < Plateau.DOORS; d++) {
-                Species s = SpeciesPool.draw(round, golden, tiers.get(d), clue, USED, random);
+                Species s = clue == Clue.MUSIC ? SpeciesPool.drawMusic(round, golden, tiers.get(d), USED, heard, random)
+                        : SpeciesPool.draw(round, golden, tiers.get(d), clue, USED, random);
                 l.doors[d] = new Lane.Door(s, tiers.get(d), ClueData.view(clue, s));
             }
         }

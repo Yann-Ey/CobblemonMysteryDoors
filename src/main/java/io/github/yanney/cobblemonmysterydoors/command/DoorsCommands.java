@@ -4,6 +4,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
+import io.github.yanney.cobblemonmysterydoors.clue.Musics;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 import io.github.yanney.cobblemonmysterydoors.game.ArenaStructure;
 import io.github.yanney.cobblemonmysterydoors.game.GameManager;
@@ -22,7 +23,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * /portes menu | start [joueur1] [joueur2] | stop | passer
+ * /portes menu | start [joueur1] [joueur2] | stop | passer | musiques
  * /portes arena build | save &lt;coin1&gt; &lt;coin2&gt; ; /portes setarena
  * /portes debug indice &lt;type&gt; | seed &lt;graine&gt;   (tests rapides et plan B en tournage)
  * /pret : fin de la préparation, pour tous les joueurs.
@@ -57,6 +58,14 @@ public final class DoorsCommands {
                     return 1;
                 }))
                 .then(Commands.literal("passer").executes(ctx -> GameManager.skip() ? 1 : 0))
+                .then(Commands.literal("musiques").executes(ctx -> {
+                    Musics.reload();
+                    ctx.getSource().sendSuccess(() -> Say.t("music.found", Musics.count(), Musics.folder().toAbsolutePath().normalize().toString()), false);
+                    if (!Musics.refused().isEmpty()) {
+                        ctx.getSource().sendFailure(Say.t("music.refused", String.join(", ", Musics.refused())));
+                    }
+                    return Musics.count();
+                }))
                 .then(Commands.literal("arena")
                         .then(Commands.literal("save")
                                 .then(Commands.argument("from", BlockPosArgument.blockPos())

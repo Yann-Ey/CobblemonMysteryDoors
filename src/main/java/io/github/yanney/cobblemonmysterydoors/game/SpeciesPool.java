@@ -4,9 +4,11 @@ import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.pokemon.Species;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
+import io.github.yanney.cobblemonmysterydoors.clue.Musics;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -16,7 +18,7 @@ public final class SpeciesPool {
     public static final int GEM = 0, DECENT = 1, TRAP = 2;
     private static final Set<String> RARE = Set.of("legendary", "mythical", "ultra_beast", "paradox");
     /** Élargissement de la fourchette quand aucune espèce ne convient. */
-    private static final int WIDEN = 25;
+    private static final int WIDEN = 25, ANY = 1000;
 
     private SpeciesPool() {}
 
@@ -49,6 +51,13 @@ public final class SpeciesPool {
 
     /** Assez de Pokémon différents pour cet indice, à cette manche. */
     static boolean playable(int round, boolean golden, Clue clue, Set<Species> used, int players) {
+        // L'hôte n'a que quelques musiques : une par porte suffit, quelle que soit la force des Pokémon.
+        if (clue == Clue.MUSIC) {
+            int common = Musics.different(candidates(round, golden, TRAP, clue, used, ANY));
+            if (!golden) return common >= players * Plateau.DOORS;
+            return common >= players * (Plateau.DOORS - 1)
+                    && Musics.different(candidates(round, true, GEM, clue, used, ANY)) >= players;
+        }
         for (int tier = GEM; tier <= TRAP; tier++) {
             // Au moins le double du nécessaire, pour que les parties ne se ressemblent pas.
             if (candidates(round, golden, tier, clue, used, 0).size() < players * 2) return false;
@@ -56,9 +65,20 @@ public final class SpeciesPool {
         return true;
     }
 
+    /** Tire une espèce dont la musique n'a pas encore été entendue pendant la manche, si c'est possible. */
+    static Species drawMusic(int round, boolean golden, int tier, Set<Species> used, Set<Species> heard, Random random) {
+        Set<Species> closed = new HashSet<>(used);
+        closed.addAll(heard);
+        if (candidates(round, golden, tier, Clue.MUSIC, closed, ANY).isEmpty()) closed = new HashSet<>(used);
+        Species s = draw(round, golden, tier, Clue.MUSIC, closed, random);
+        used.add(s);
+        heard.addAll(Musics.sharing(s));
+        return s;
+    }
+
     /** Tire une espèce et la marque comme utilisée. */
     static Species draw(int round, boolean golden, int tier, Clue clue, Set<Species> used, Random random) {
-        for (int widen = 0; widen <= 1000; widen += WIDEN) {
+        for (int widen = 0; widen <= ANY; widen += WIDEN) {
             List<Species> list = candidates(round, golden, tier, clue, used, widen);
             if (list.isEmpty()) continue;
             Species s = list.get(random.nextInt(list.size()));
@@ -66,6 +86,10 @@ public final class SpeciesPool {
             return s;
         }
         throw new IllegalStateException("Aucun Pokémon pour l'indice " + clue);
+    }
+
+    private static boolean fits(Clue clue, int round, int rounds, boolean goldenLast, int players) {
+        return playable(round, goldenLast && round == rounds - 1, clue, Set.of(), players);
     }
 
     /**
@@ -82,14 +106,20 @@ public final class SpeciesPool {
         while (chosen.size() < rounds) chosen.add(pool.get(random.nextInt(pool.size())));
         chosen.sort(java.util.Comparator.comparingInt(c -> c.difficulty));
         for (int r = rounds - 1; r >= 0; r--) {
-            boolean golden = goldenLast && r == rounds - 1;
-            if (playable(r, golden, chosen.get(r), Set.of(), players)) continue;
-            for (int other = r - 1; other >= 0; other--) {
-                if (!playable(r, golden, chosen.get(other), Set.of(), players)) continue;
-                java.util.Collections.swap(chosen, r, other);
-                break;
+            if (fits(chosen.get(r), r, rounds, goldenLast, players)) continue;
+            int swap = -1;
+            for (int other = r - 1; other >= 0 && swap < 0; other--) {
+                if (fits(chosen.get(other), r, rounds, goldenLast, players)
+                        && fits(chosen.get(r), other, rounds, goldenLast, players)) swap = other;
             }
-            if (!playable(r, golden, chosen.get(r), Set.of(), players)) chosen.set(r, Clue.SHADOW);
+            if (swap >= 0) {
+                java.util.Collections.swap(chosen, r, swap);
+                continue;
+            }
+            // Injouable partout (pas assez de musiques, par exemple) : un type pas encore tiré le remplace.
+            int round = r;
+            chosen.set(r, pool.stream().filter(c -> !chosen.contains(c) && fits(c, round, rounds, goldenLast, players))
+                    .findFirst().orElse(Clue.SHADOW));
         }
         return chosen;
     }

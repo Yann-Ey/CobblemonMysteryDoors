@@ -16,7 +16,7 @@ Trois portes, un seul indice par porte : on compose son équipe à l'aveugle, pu
 
 ## Architecture (`src/main/java/io/github/yanney/cobblemonmysterydoors`)
 - `config/DoorsConfig` : tout l'équilibrage (`config/cobblemonmysterydoors.json`).
-- `clue/` : les 10 types d'indices. `ClueData` fabrique l'indice d'un Pokémon, `CobblemonFiles` lit les fichiers de Cobblemon, `FrenchNames` compare le nom écrit.
+- `clue/` : les 18 types d'indices. `ClueData` fabrique l'indice d'un Pokémon, `CobblemonFiles` lit les fichiers de Cobblemon, `FrenchNames` compare le nom écrit.
 - `game/GameManager` : phases, chrono, choix, jokers et ce qui est envoyé à chacun.
 - `game/SpeciesPool` : tirage pépite, correct, piège selon les stats de base. `game/Rewards` : le Pokémon donné.
 - `game/Plateau` : décor, portes, Pokémon exposés. `game/FinalBattle`, `game/ArenaStructure` : combat final.
@@ -24,6 +24,8 @@ Trois portes, un seul indice par porte : on compose son équipe à l'aveugle, pu
 
 ## Données (`data/cobblemonmysterydoors/clues`)
 - `parts.json` : Pokémon dont le regard, la queue ou les pieds sont lisibles une fois isolés.
+- `names.json`, `categories.json` : par numéro national, fabriqués par `tools/clues/names.py` depuis les tables de PokeAPI.
+- Musiques : hors du mod, dans `config/cobblemonmysterydoors/musiques` chez l'hôte. `Musics` les reconnaît par le nom du lieu (`places.json`, fabriqué par `tools/clues/places.py`) ou du Pokémon, `MusicClip` les joue. Le code envoyé au joueur ne contient pas le nom.
 - `emojis.json`, `trainers.json` : écrits à la main. Images d'emojis copiées par `tools/clues/copy_emojis.py`.
 
 ## Prochaines petites tâches (pour Gemini)

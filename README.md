@@ -20,8 +20,13 @@ Le stade du combat final n'est pas fourni (licence). Le mod lit celui du mod gam
 | `/portes start [joueur1] [joueur2]` | Lance sans menu |
 | `/portes passer` | Passe à l'étape suivante |
 | `/portes stop` | Arrête la partie |
+| `/portes musiques` | Relit les musiques de l'indice « La musique » et signale les fichiers refusés |
 | `/portes debug indice <type>` | Retire la manche avec ce type d'indice |
 | `/portes debug seed <nombre>` | Rend les tirages rejouables |
 
 ## Développer
 Règles : `AGENTS.md`. Conception : `docs/conception.md`. Images et licences : `CREDITS.md`.
+
+## Indice en musique
+
+La musique est celle d'un lieu emblématique où l'on trouve le Pokémon : la tour de Lavanville pour Ectoplasma. Le mod n'en contient aucune. Celui qui héberge la partie les dépose dans `config/cobblemonmysterydoors/musiques` : un fichier `.ogg` (Vorbis, 1 Mo au maximum) par lieu, comme `Tour Lavanville.ogg`. Le fichier `LISEZMOI.txt` du dossier donne la liste des lieux et de leurs Pokémon. Il en faut au moins 6, sinon cet indice n'est pas tiré. L'autre joueur n'a rien à installer.

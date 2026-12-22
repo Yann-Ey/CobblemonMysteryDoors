@@ -10,9 +10,11 @@ import com.cobblemon.mod.common.battles.ai.RandomBattleAI;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
 import com.mojang.authlib.GameProfile;
+import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
 import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
+import io.github.yanney.cobblemonmysterydoors.clue.Musics;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 import io.github.yanney.cobblemonmysterydoors.game.GameManager;
 import io.github.yanney.cobblemonmysterydoors.game.GameManager.Phase;
@@ -37,6 +39,10 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashSet;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -159,6 +165,8 @@ public class FullGameTest implements FabricGameTest {
     @GameTest(template = EMPTY_STRUCTURE, batch = "indices")
     public void everyClueHasContent(GameTestHelper helper) {
         for (Clue c : Clue.values()) {
+            // Aucune musique n'est livrée avec le mod : voir hostMusicsBecomeClues.
+            if (c == Clue.MUSIC) continue;
             int count = 0;
             for (Species s : PokemonSpecies.getImplemented()) {
                 if (!ClueData.available(c, s)) continue;
@@ -169,7 +177,36 @@ public class FullGameTest implements FabricGameTest {
                     helper.assertFalse(FrenchNames.simplify(v.lines().get(0).getString()).isEmpty(), "description vide");
                 }
             }
+            CobblemonMysteryDoors.LOGGER.info("Indice {} : {} espèces", c.id(), count);
             helper.assertTrue(count >= 40, c + " : seulement " + count + " espèces");
+        }
+        helper.succeed();
+    }
+
+    /** Les fichiers déposés par l'hôte deviennent des indices ; les autres sont signalés. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "musiques")
+    public void hostMusicsBecomeClues(GameTestHelper helper) throws IOException {
+        List<String> good = List.of("lavanville.ogg", "Mont Selenite.ogg", "eevee.ogg", "Ectoplasma.ogg"), bad = List.of("pikachu.mp3", "personne.ogg", "Mew.ogg");
+        try (InputStream in = getClass().getResourceAsStream("/musiques/note.ogg")) {
+            byte[] note = in.readAllBytes();
+            Files.createDirectories(Musics.folder());
+            for (String f : good) Files.write(Musics.folder().resolve(f), note);
+            for (String f : bad) Files.write(Musics.folder().resolve(f), f.startsWith("Mew") ? new byte[100] : note);
+            Musics.reload();
+            Species eevee = PokemonSpecies.getByName("eevee");
+            helper.assertTrue(Musics.count() == good.size(), "musiques reconnues : " + Musics.count());
+            helper.assertTrue(Musics.refused().size() == bad.size(), "fichiers refusés : " + Musics.refused());
+            helper.assertTrue(ClueData.available(Clue.MUSIC, eevee), "Évoli a une musique");
+            helper.assertFalse(ClueData.available(Clue.MUSIC, PokemonSpecies.getByName("mew")), "faux fichier refusé");
+            helper.assertTrue(ClueData.available(Clue.MUSIC, PokemonSpecies.getByName("haunter")), "Spectrum vit à Lavanville");
+            helper.assertTrue(Musics.sharing(PokemonSpecies.getByName("gastly")).contains(PokemonSpecies.getByName("marowak")), "même lieu, même musique");
+            helper.assertTrue(Musics.sharing(PokemonSpecies.getByName("gengar")).size() == 1, "le fichier du Pokémon passe avant celui du lieu");
+            String token = ClueData.view(Clue.MUSIC, eevee).keys().get(0);
+            helper.assertTrue(Arrays.equals(note, Musics.bytes(token)), "fichier envoyé tel quel");
+        } finally {
+            for (String f : good) Files.deleteIfExists(Musics.folder().resolve(f));
+            for (String f : bad) Files.deleteIfExists(Musics.folder().resolve(f));
+            Musics.reload();
         }
         helper.succeed();
     }
