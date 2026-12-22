@@ -14,7 +14,7 @@
 - **Photo hors écran** : utiliser `entityCutout`. `entityCutoutNoCull` donnait un bruit de points.
 - **Secrets** : tout ce qui est envoyé au client peut être lu. Le nom affiché ne part qu'à l'ouverture, mais les indices dessinés ou joués par le client (regard, queue, pieds, ombre, cri) contiennent l'espèce : un client modifié pourrait la lire. Accepté pour une partie entre amis.
 - **Rappels de Cobblemon** (starter, sélection de l'équipe, CT) : ils restent en haut à droite, pile sur la porte 3. `Board` les retire tant que le plateau est affiché.
-- **Titres** : un titre au centre cache le Pokémon révélé ; l'annonce passe au-dessus de la barre d'objets.
+- **Affichage** : les écrans d'indices occupent le haut de l'image. L'enseigne descend devant les portes et les notifications restent en bas à droite, sinon elles cachent les indices.
 
 ## Français partout
 `en_us.json` contient volontairement les textes français (choix de Yann) : modifier les deux fichiers à la fois.

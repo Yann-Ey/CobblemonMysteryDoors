@@ -29,7 +29,7 @@ class DoorScreen extends Screen {
     private EditBox guess;
     private String typed = "";
     private List<String> matches = List.of();
-    private PokeButton secondClue, replay;
+    private FairButton secondClue, replay;
 
     DoorScreen(int door) {
         super(Component.translatable("door.cobblemonmysterydoors.title", door + 1));
@@ -51,12 +51,12 @@ class DoorScreen extends Screen {
             addRenderableWidget(guess);
             setInitialFocus(guess);
         }
-        addRenderableWidget(new PokeButton(px + W - 112, bottom, 100, 20, Component.translatable("door.cobblemonmysterydoors.choose"),
-                b -> choose(), PokeButton.GREEN));
-        secondClue = addRenderableWidget(new PokeButton(px + 12, bottom, 100, 20, Component.translatable("door.cobblemonmysterydoors.second_clue"),
-                b -> ClientPlayNetworking.send(new PickPayload(door, true, "")), 0xFF8A3FB0));
-        replay = addRenderableWidget(new PokeButton(px + W / 2 - 45, py + 22 + CLUE_H - 24, 90, 18,
-                Component.translatable("door.cobblemonmysterydoors.replay"), b -> replay(), PokeButton.DARK));
+        addRenderableWidget(new FairButton(px + W - 112, bottom, 100, 20, Component.translatable("door.cobblemonmysterydoors.choose"),
+                b -> choose(), FairButton.Look.CLOTH));
+        secondClue = addRenderableWidget(new FairButton(px + 12, bottom, 100, 20, Component.translatable("door.cobblemonmysterydoors.second_clue"),
+                b -> ClientPlayNetworking.send(new PickPayload(door, true, "")), FairButton.Look.WOOD));
+        replay = addRenderableWidget(new FairButton(px + W / 2 - 45, py + 22 + CLUE_H - 24, 90, 18,
+                Component.translatable("door.cobblemonmysterydoors.replay"), b -> replay(), FairButton.Look.WOOD));
         refresh();
     }
 
@@ -114,13 +114,15 @@ class DoorScreen extends Screen {
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.renderBackground(g, mouseX, mouseY, partialTick);
-        McGui.panel(g, px, py, W, H);
-        McGui.pokeHeader(g, px + 4, py + 4, W - 8);
-        g.drawString(font, title, px + 22, py + 6, 0xFFFFFFFF, true);
+        FairGui.paper(g, px, py, W, H, FairGui.PAPER, FairGui.PAPER_DARK);
+        FairGui.pin(g, px + 6, py + 5, 0xFFD8443A);
+        FairGui.pin(g, px + W - 10, py + 5, 0xFF3F7FD8);
+        g.drawString(font, title, px + 16, py + 8, FairGui.PAPER_INK, false);
         int s = Board.secondsLeft();
-        String time = String.format("%d:%02d", s / 60, s % 60);
-        g.drawString(font, time, px + W - 10 - font.width(time), py + 6, s <= 10 ? McGui.GOLD : 0xFFFFFFFF, true);
-        McGui.inset(g, px + 11, py + 21, W - 22, CLUE_H + 2, 0xFF232C3D);
+        String time = FairGui.clock(s);
+        g.drawString(font, time, px + W - 16 - font.width(time), py + 8, s <= 10 ? FairGui.PAPER_VALUE : FairGui.PAPER_INK, false);
+        g.fill(px + 11, py + 21, px + W - 11, py + 23 + CLUE_H, FairGui.INK);
+        g.fill(px + 12, py + 22, px + W - 12, py + 22 + CLUE_H, 0xFF2B2240);
         BoardPayload.DoorView d = Board.mine(door);
         if (d == null) return;
         g.pose().pushPose();
@@ -131,7 +133,7 @@ class DoorScreen extends Screen {
         boolean crying = Board.crying(Board.get().lane(), door);
         if (d.extra().isPresent()) {
             c.clue(d.clue(), x, y, w / 2f - 3, room, Board.progress(), crying);
-            c.fill(x + w / 2f - 0.5f, y, 1, h, McGui.POKE_RED);
+            c.fill(x + w / 2f - 0.5f, y, 1, h, FairGui.CLOTH);
             c.clue(d.extra().get(), x + w / 2f + 3, y, w / 2f - 3, room, Board.progress(), crying);
         } else {
             c.clue(d.clue(), x, y, w, room, Board.progress(), crying);
@@ -148,7 +150,7 @@ class DoorScreen extends Screen {
         g.pose().pushPose();
         g.pose().translate(px + 12, py + CLUE_H + 27 + 4 * (1 - scale), 0);
         g.pose().scale(scale, scale, 1);
-        g.drawString(font, help, 0, 0, McGui.TEXT, false);
+        g.drawString(font, help, 0, 0, FairGui.PAPER_VALUE, false);
         g.pose().popPose();
     }
 
@@ -159,13 +161,13 @@ class DoorScreen extends Screen {
         for (int i = 0; i < matches.size(); i++) {
             int y = suggestionY(i);
             boolean hover = overSuggestion(mouseX, mouseY) == i;
-            g.fill(suggestionX(), y, px + W - 12, y + 11, hover ? 0xFF5A6A8A : 0xFF3A4458);
-            g.drawString(font, font.plainSubstrByWidth(matches.get(i), W / 2 - 24), suggestionX() + 3, y + 2, 0xFFFFFFFF, false);
+            g.fill(suggestionX(), y, px + W - 12, y + 11, hover ? FairGui.shade(FairGui.CLOTH, 1.2f) : FairGui.CLOTH);
+            g.drawString(font, font.plainSubstrByWidth(matches.get(i), W / 2 - 24), suggestionX() + 3, y + 2, FairGui.CREAM, false);
         }
         if (matches.isEmpty()) {
             int y = py + CLUE_H + 28;
             for (var line : font.split(Component.translatable("door.cobblemonmysterydoors.bet_help"), W / 2 - 18)) {
-                g.drawString(font, line, suggestionX(), y, McGui.TEXT, false);
+                g.drawString(font, line, suggestionX(), y, FairGui.PAPER_INK, false);
                 y += 10;
             }
         }

@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
 final class PanelRenderer {
     private static final float SCALE = 0.05f;
     private static final int W = 124, H = 84, BORDER = 3, TITLE = 12;
-    private static final int FRAME = 0xFF101014, SCREEN = 0xFF232C3D, RED = 0xFFD6262E, CHOSEN = 0xFFFFC83D;
+    private static final int FRAME = FairGui.INK, SCREEN = 0xFF2B2240, CLOTH = FairGui.CLOTH, CHOSEN = 0xFFFFC83D;
     private static final double MAX_DISTANCE = 96;
 
     private PanelRenderer() {}
@@ -45,7 +45,7 @@ final class PanelRenderer {
         boolean crying = Board.crying(lane.index(), index);
         c.fill(-1, -1, W + 2, H + 2, FRAME);
         c.raise();
-        c.fill(0, 0, W, H, door.chosen() ? CHOSEN : RED);
+        c.fill(0, 0, W, H, door.chosen() ? CHOSEN : CLOTH);
         c.raise();
         c.fill(BORDER, BORDER, W - 2 * BORDER, H - 2 * BORDER, SCREEN);
         c.raise();
@@ -54,7 +54,7 @@ final class PanelRenderer {
         float x = BORDER + 3, y = BORDER + TITLE + 1, w = W - 2 * x, h = H - y - BORDER - 3;
         if (door.extra().isPresent()) {
             c.clue(door.clue(), x, y, w / 2 - 2, h, Board.progress(), crying);
-            c.fill(x + w / 2 - 0.5f, y, 1, h, RED);
+            c.fill(x + w / 2 - 0.5f, y, 1, h, CLOTH);
             c.clue(door.extra().get(), x + w / 2 + 2, y, w / 2 - 2, h, Board.progress(), false);
         } else {
             c.clue(door.clue(), x, y, w, h, Board.progress(), crying);

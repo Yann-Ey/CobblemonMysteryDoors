@@ -40,6 +40,10 @@ public enum Tool {
         return Say.t("tool." + id());
     }
 
+    Item item() {
+        return item;
+    }
+
     private ItemStack stack() {
         ItemStack s = new ItemStack(item);
         CompoundTag tag = new CompoundTag();

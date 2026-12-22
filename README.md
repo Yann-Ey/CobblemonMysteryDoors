@@ -8,7 +8,7 @@ Chaque joueur met dans son dossier `mods` : Fabric API, Fabric Language Kotlin, 
 Le stade du combat final n'est pas fourni (licence). Le mod lit celui du mod gambling dans `config/cobblemongamble/arenas/`, ou le sien dans `config/cobblemonmysterydoors/`.
 
 ## Jouer
-1. `/portes menu` : joueurs, manches, indices, jokers, combat final, puis « Lancer la partie ».
+1. `/portes menu` : joueurs, manches, indices, jokers, combat final, puis « En route ! ». La touche H cache ou montre l'affichage de jeu.
 2. Clic droit avec la clé sur une porte : l'indice s'affiche en grand, on peut écrire le nom du Pokémon, puis « Choisir ».
 3. Nom deviné : le Pokémon est chromatique avec des IV parfaits. Une erreur ne coûte rien.
 4. Trois jokers par joueur : longue-vue (deuxième indice), perle (échange forcé), totem (seconde chance).
