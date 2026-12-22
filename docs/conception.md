@@ -8,6 +8,7 @@ Trois portes, un seul indice par porte : on compose son équipe à l'aveugle, pu
 ## Déroulé
 1. Le plateau se construit dans le ciel (1000, 120, 0), un couloir de trois portes par joueur.
 2. Réflexion (60 s) : derrière les portes, toujours une pépite, un Pokémon correct et un piège. Tous les indices d'une manche sont du même type.
+   Pendant ce temps : deuxième indice, flair, cadenas et chrono.
 3. Fenêtre d'échange (8 s), si un joueur a encore sa perle.
 4. Ouverture : les portes refusées d'abord, celle choisie en dernier.
 5. Résultat (12 s) : le totem permet de changer de porte.
@@ -17,7 +18,7 @@ Trois portes, un seul indice par porte : on compose son équipe à l'aveugle, pu
 ## Architecture (`src/main/java/io/github/yanney/cobblemonmysterydoors`)
 - `config/DoorsConfig` : tout l'équilibrage (`config/cobblemonmysterydoors.json`).
 - `clue/` : les 18 types d'indices. `ClueData` fabrique l'indice d'un Pokémon, `CobblemonFiles` lit les fichiers de Cobblemon, `FrenchNames` compare le nom écrit.
-- `game/GameManager` : phases, chrono, choix, jokers et ce qui est envoyé à chacun.
+- `game/GameManager` : phases, chrono, choix, bonus et malus (`jokers` dans le code) et ce qui est envoyé à chacun.
 - `game/SpeciesPool` : tirage pépite, correct, piège selon les stats de base. `game/Rewards` : le Pokémon donné.
 - `game/Plateau` : décor, portes, Pokémon exposés. `game/FinalBattle`, `game/ArenaStructure` : combat final.
 - Client : `PartImages` photographie une partie du modèle hors écran, `ClueCanvas` dessine un indice, `PanelRenderer` les écrans au-dessus des portes, `DoorScreen` la vue en grand, `SetupScreen` le menu.

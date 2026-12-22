@@ -3,6 +3,7 @@ package io.github.yanney.cobblemonmysterydoors.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
+import io.github.yanney.cobblemonmysterydoors.game.Tool;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.Reader;
@@ -88,11 +89,30 @@ public class DoorsConfig {
         }
     }
 
-    /** Jokers, une fois chacun par partie. */
+    /** Bonus et malus qui peuvent sortir : chaque joueur en reçoit un de chaque par partie. */
     public static class JokerSettings {
+        // Bonus, pour soi
         public boolean secondClue = true;
-        public boolean swap = true;
+        public boolean scent = true;
         public boolean secondChance = true;
+        // Malus, contre l'adversaire
+        public boolean swap = true;
+        public boolean lock = true;
+        public boolean hurry = true;
+        /** Temps laissé à l'adversaire par le chrono. */
+        public int hurrySeconds = 10;
+    }
+
+    public boolean jokerEnabled(Tool tool) {
+        return switch (tool) {
+            case SECOND_CLUE -> jokers.secondClue;
+            case SCENT -> jokers.scent;
+            case SECOND_CHANCE -> jokers.secondChance;
+            case SWAP -> jokers.swap && doors.swapSeconds > 0;
+            case LOCK -> jokers.lock;
+            case HURRY -> jokers.hurry;
+            case KEY, READY -> false;
+        };
     }
 
     /** Un type d'indice absent du fichier est autorisé. */
@@ -112,6 +132,7 @@ public class DoorsConfig {
         doors.thinkSeconds = clamp(doors.thinkSeconds, 5, 600);
         doors.swapSeconds = clamp(doors.swapSeconds, 0, 60);
         doors.resultSeconds = clamp(doors.resultSeconds, 3, 120);
+        jokers.hurrySeconds = clamp(jokers.hurrySeconds, 3, 60);
         if (doors.excluded == null) doors.excluded = new ArrayList<>();
         if (doors.tiers == null) doors.tiers = new ArrayList<>();
         doors.tiers.removeIf(t -> t == null || t.length != 6);

@@ -49,6 +49,7 @@ import java.util.UUID;
 
 /** Des parties entières avec des joueurs simulés, qui jouent le combat final au hasard jusqu'au bout. */
 public class FullGameTest implements FabricGameTest {
+    private static final List<Tool> MALUSES = List.of(Tool.SWAP, Tool.LOCK, Tool.HURRY);
     private static final int MAX_TICKS = 300000;
 
     /** Le monde se ferme pendant la deuxième manche : au retour elle est rejouée, sans rien perdre de la première. */
@@ -56,6 +57,8 @@ public class FullGameTest implements FabricGameTest {
     public void gameSurvivesRestart(GameTestHelper helper) {
         setup();
         DoorsConfig.get().doors.rounds = 2;
+        // Un seul bonus possible : les deux joueurs l'ont forcément.
+        DoorsConfig.get().jokers.scent = DoorsConfig.get().jokers.secondChance = false;
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer red = join(helper, "Rouge"), blue = join(helper, "Bleu");
         Vec3 home = red.position();
@@ -66,11 +69,11 @@ public class FullGameTest implements FabricGameTest {
             for (ServerPlayer p : List.of(red, blue)) p.serverLevel().getChunkSource().move(p);
             if (step[0] == 0 && GameManager.phase() == Phase.THINK && GameManager.round() == 0) {
                 step[0] = 1;
-                helper.assertTrue(GameManager.useSecondClue(red, 1), "joker dépensé");
+                helper.assertTrue(GameManager.useSecondClue(red, 1), "bonus dépensé");
             } else if (step[0] == 1 && GameManager.phase() == Phase.THINK && GameManager.round() == 1) {
                 step[0] = 2;
                 won[0] = GameManager.lane(red).team().get(0);
-                helper.assertTrue(GameManager.useSecondClue(blue, 1), "joker dépensé dans la manche coupée");
+                helper.assertTrue(GameManager.useSecondClue(blue, 1), "bonus dépensé dans la manche coupée");
                 GameManager.shutdown(server);
                 helper.assertFalse(GameManager.running(), "rien ne tourne une fois le monde fermé");
                 helper.assertTrue(red.gameMode.getGameModeForPlayer() == GameType.SURVIVAL, "mode de jeu rendu");
@@ -82,8 +85,8 @@ public class FullGameTest implements FabricGameTest {
             } else if (step[0] == 2 && GameManager.phase() == Phase.THINK) {
                 step[0] = 3;
                 helper.assertTrue(GameManager.round() == 1, "la manche coupée est rejouée");
-                helper.assertFalse(GameManager.lane(red).jokers().contains(Tool.SECOND_CLUE), "joker de la première manche dépensé");
-                helper.assertTrue(GameManager.lane(blue).jokers().contains(Tool.SECOND_CLUE), "joker de la manche coupée rendu");
+                helper.assertFalse(GameManager.lane(red).jokers().contains(Tool.SECOND_CLUE), "bonus de la première manche dépensé");
+                helper.assertTrue(GameManager.lane(blue).jokers().contains(Tool.SECOND_CLUE), "bonus de la manche coupée rendu");
                 helper.assertTrue(Parties.list(red).stream().anyMatch(p -> p.getUuid().equals(won[0].getUuid())), "Pokémon gagné retrouvé");
             } else if (step[0] == 3 && GameManager.phase() == Phase.PREP) {
                 step[0] = 4;
@@ -105,7 +108,7 @@ public class FullGameTest implements FabricGameTest {
         });
     }
 
-    /** Six manches à deux, avec les trois jokers et un nom deviné, puis le combat final. */
+    /** Six manches à deux, avec tous les bonus et malus et un nom deviné, puis le combat final. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "duel", timeoutTicks = MAX_TICKS)
     public void sixDoorsThenTheFinalBattle(GameTestHelper helper) {
         setup();
@@ -115,7 +118,13 @@ public class FullGameTest implements FabricGameTest {
         Vec3 home = red.position();
         helper.assertTrue(GameManager.start(server, List.of(red, blue)), "la partie doit démarrer");
         helper.assertTrue(Parties.list(red).isEmpty(), "l'ancienne équipe va au PC");
+        for (Lane l : GameManager.lanes()) {
+            helper.assertTrue(l.jokers().size() == 2 && l.jokers().stream().filter(MALUSES::contains).count() == 1, "un bonus et un malus chacun");
+        }
+        for (Tool t : List.of(Tool.SECOND_CLUE, Tool.SCENT, Tool.SECOND_CHANCE)) helper.assertTrue(GameManager.giveJoker(red, t), "bonus donné");
+        for (Tool t : MALUSES) helper.assertTrue(GameManager.giveJoker(blue, t), "malus donné");
         int[] seenRound = {-1};
+        int[] hurried = new int[1];
         boolean[] swapped = new boolean[1], chance = new boolean[1];
         Species[] expected = new Species[2];
         Set<Species> all = new HashSet<>();
@@ -146,14 +155,38 @@ public class FullGameTest implements FabricGameTest {
                     helper.assertTrue(door(red, 0, 1).extra().isPresent(), "le joueur voit son deuxième indice");
                     helper.assertTrue(door(blue, 0, 1).extra().isEmpty(), "l'adversaire ne le voit pas");
                 }
+                helper.assertTrue(GameManager.pick(blue, 0, ""), "choix bleu");
+                expected[1] = b.doors[0].species;
+                if (round == 3) {
+                    helper.assertTrue(GameManager.useLock(blue, 1), "cadenas");
+                    helper.assertFalse(GameManager.useLock(blue, 0), "un seul cadenas par partie");
+                    helper.assertTrue(door(red, 0, 1).mark() == BoardPayload.LOCKED, "le joueur voit sa porte fermée");
+                    helper.assertFalse(GameManager.pick(red, 1, ""), "porte fermée à clé");
+                    helper.assertTrue(GameManager.pick(red, 2, ""), "une autre porte reste possible");
+                    expected[0] = r.doors[2].species;
+                    return;
+                }
+                if (round == 4) {
+                    helper.assertTrue(GameManager.useHurry(blue), "chrono");
+                    helper.assertTrue(GameManager.board(red).myTicks() <= 20 && GameManager.board(blue).myTicks() > 20, "seul l'adversaire est pressé");
+                    return;
+                }
+                if (round == 5) {
+                    helper.assertTrue(GameManager.useScent(red), "flair");
+                    for (int d = 0; d < 3; d++) {
+                        helper.assertTrue(door(red, 0, d).mark() == (r.doors[d].tier == SpeciesPool.TRAP ? BoardPayload.TRAP : BoardPayload.PLAIN), "le flair montre le piège");
+                        helper.assertTrue(door(blue, 0, d).mark() == BoardPayload.PLAIN, "l'adversaire ne voit pas le flair");
+                    }
+                }
                 helper.assertTrue(GameManager.pick(red, 1, round == 0 ? FrenchNames.of(r.doors[1].species) : "Magicarpe"), "choix rouge");
                 helper.assertFalse(GameManager.pick(red, 2, ""), "le choix est définitif");
                 helper.assertFalse(door(blue, 0, 1).chosen(), "le choix adverse reste secret");
                 helper.assertTrue(door(blue, 0, 1).label().getString().isEmpty(), "le nom reste secret");
+                helper.assertFalse(GameManager.useLock(blue, 0), "trop tard pour un malus");
                 expected[0] = r.doors[1].species;
-                expected[1] = b.doors[0].species;
-                helper.assertTrue(GameManager.pick(blue, 0, ""), "choix bleu");
             }
+            if (GameManager.round() == 4 && GameManager.phase() == Phase.THINK) hurried[0]++;
+            if (GameManager.round() == 4 && r != null && r.pick() >= 0) expected[0] = r.doors[r.pick()].species;
             if (GameManager.phase() == Phase.SWAP && GameManager.round() == 1 && !swapped[0]) {
                 swapped[0] = GameManager.useSwap(blue);
                 Species kept = expected[0];
@@ -178,13 +211,14 @@ public class FullGameTest implements FabricGameTest {
                 for (Pokemon p : team) {
                     helper.assertTrue(p.getLevel() == 50 && !p.getMoveSet().getMoves().isEmpty(), "Pokémon prêt : " + p.getSpecies().getName());
                 }
-                helper.assertTrue(r.jokers().isEmpty() == false && !b.jokers().contains(Tool.SWAP), "jokers dépensés");
+                helper.assertTrue(b.jokers().stream().noneMatch(MALUSES::contains), "malus dépensés");
+                helper.assertTrue(hurried[0] <= 22, "le chrono a écourté la manche : " + hurried[0]);
                 GameManager.ready(red);
                 GameManager.ready(blue);
             }
         });
         helper.succeedWhen(() -> {
-            helper.assertTrue(swapped[0] && chance[0], "jokers pas encore joués");
+            helper.assertTrue(swapped[0] && chance[0], "bonus et malus pas encore joués");
             helper.assertTrue(GameManager.lastFinished() && !GameManager.running(), "la partie doit être finie");
             helper.assertTrue(red.getUUID().equals(GameManager.lastWinner()) || blue.getUUID().equals(GameManager.lastWinner()), "il faut un vainqueur");
             helper.assertTrue(red.gameMode.getGameModeForPlayer() == GameType.SURVIVAL, "mode de jeu rendu");
@@ -275,6 +309,8 @@ public class FullGameTest implements FabricGameTest {
         DoorsConfig cfg = DoorsConfig.get();
         cfg.doors = new DoorsConfig.DoorSettings();
         cfg.game = new DoorsConfig.GameSettings();
+        cfg.jokers = new DoorsConfig.JokerSettings();
+        cfg.jokers.hurrySeconds = 1;
         cfg.doors.thinkSeconds = 5;
         cfg.doors.swapSeconds = 1;
         cfg.doors.resultSeconds = 3;

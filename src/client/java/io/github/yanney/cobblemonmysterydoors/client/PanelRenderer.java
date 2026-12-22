@@ -50,9 +50,13 @@ final class PanelRenderer {
         c.fill(BORDER, BORDER, W - 2 * BORDER, H - 2 * BORDER, SCREEN);
         c.raise();
         Component title = door.open() ? door.label() : Component.literal(String.valueOf(index + 1)).append(" · ").append(door.clue().type().title());
-        c.text(title, BORDER + 2, BORDER + 1, W - 2 * BORDER - 4, TITLE, 1.2f, door.open() ? ClueCanvas.GOLD : ClueCanvas.SOFT);
+        boolean trap = door.mark() == BoardPayload.TRAP;
+        if (trap) title = Component.literal(String.valueOf(index + 1)).append(" · ").append(Component.translatable("door.cobblemonmysterydoors.trap"));
+        c.text(title, BORDER + 2, BORDER + 1, W - 2 * BORDER - 4, TITLE, 1.2f, trap ? FairGui.RED : door.open() ? ClueCanvas.GOLD : ClueCanvas.SOFT);
         float x = BORDER + 3, y = BORDER + TITLE + 1, w = W - 2 * x, h = H - y - BORDER - 3;
-        if (door.extra().isPresent()) {
+        if (door.mark() == BoardPayload.LOCKED) {
+            c.text(Component.translatable("door.cobblemonmysterydoors.locked"), x, y, w, h, 2.5f, FairGui.RED);
+        } else if (door.extra().isPresent()) {
             c.clue(door.clue(), x, y, w / 2 - 2, h, Board.progress(), crying);
             c.fill(x + w / 2 - 0.5f, y, 1, h, CLOTH);
             c.clue(door.extra().get(), x + w / 2 + 2, y, w / 2 - 2, h, Board.progress(), false);

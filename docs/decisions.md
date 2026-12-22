@@ -1,6 +1,7 @@
 # Décisions de Yann (source de vérité)
 
 - 2026-12-22 (carte) : **trois portes chacun, avec jokers**, dont l'échange forcé avec l'adversaire.
+- 2026-12-22, idée de Yann : « un bonus pour nous et un malus pour l'autre » à la place des trois jokers. **À confirmer par Yann avant fusion.**
 - Hérité des autres mods : tout en français, stade du mod gambling, pas de filet de sécurité, pas d'AllTheMons, pas de sons personnalisés (sauf l'indice en musique, demandé le 2026-12-22).
 - 2026-12-22 : style commun aux mods. Menu en stand de fête foraine, affichage de jeu sans cadre ni bois (sauf les enseignes d'annonce), notifications en une icône et deux ou trois mots, touche H pour tout cacher. `FairGui`, `FairButton`, `SetupScreen` et `tools/art/fairground.py` viennent de CobblemonShinyRace.
 - 2026-12-22 : 8 indices de plus demandés par Yann : couleurs du shiny, couleurs inversées, attaques emblématiques, talent caché, musique jouée dans le jeu, nom dans une autre langue, catégorie d'espèce, numéro du Pokédex.
@@ -15,9 +16,9 @@ Choix par défaut de Claude (réversibles dans le menu ou la config, à valider 
 - 2026-12-22, Yann : la musique est celle d'un lieu emblématique où le Pokémon apparaît (Ectoplasma : tour de Lavanville). Liste des lieux : `tools/clues/places.py`. Deux portes d'une manche n'ont jamais la même musique.
 - Le regard (deux yeux et un peu de tête) remplace l'œil seul, qui n'était qu'un carré de couleur.
 - Nom deviné : chromatique et IV parfaits ; se tromper ne coûte rien.
-- Un exemplaire de chaque joker par joueur et par partie.
+- Un bonus et un malus par joueur et par partie, tirés au hasard. Bonus : deuxième indice, flair, seconde chance. Malus : échange forcé, cadenas, chrono (10 s). Le cadenas et le chrono ne visent qu'un adversaire qui n'a pas encore choisi ; la seconde chance peut prendre une porte qui était fermée à clé. Seul, on n'a qu'un bonus.
 - Dernière manche : portes dorées, légendaires.
 - Monaflèmit et Regigigas sont exclus du tirage.
 - La touche de combat de Cobblemon (R) est libérée toute seule au lancement : les raccourcis d'autres mods (Iris, JEI…) restés par défaut dessus sont retirés.
-- Partie gardée dans `<monde>/cobblemonmysterydoors/partie.json` (au début de chaque manche ; une manche coupée est rejouée avec d'autres portes et ses jokers rendus). Au retour, elle attend en pause que tout le monde soit là ; `/portes resume` repart sans attendre. `/portes stop` l'efface.
+- Partie gardée dans `<monde>/cobblemonmysterydoors/partie.json` (au début de chaque manche ; une manche coupée est rejouée avec d'autres portes et ses bonus et malus rendus). Au retour, elle attend en pause que tout le monde soit là ; `/portes resume` repart sans attendre. `/portes stop` l'efface.
 - Le stade est lu en arrière-plan avec `ArenaFile`, sans tout garder en objets : `NbtIo.readCompressed` faisait planter le jeu à 2,5 Go de mémoire.

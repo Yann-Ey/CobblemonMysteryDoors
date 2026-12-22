@@ -16,17 +16,22 @@ import java.util.Optional;
 /**
  * Serveur → client : les portes de la manche, telles que ce joueur a le droit de les voir. {@code lane} est son allée
  * (-1 pour un spectateur), {@code thinking} dit que le temps de réflexion court,
- * {@code picking} dit s'il peut encore choisir. Une liste d'allées vide efface tout.
+ * {@code picking} dit s'il peut encore choisir. {@code myTicks} est le temps de ce joueur,
+ * plus court que {@code ticksLeft} si l'adversaire l'a pressé. Une liste d'allées vide efface tout.
  */
 public record BoardPayload(int round, BlockPos origin, int lane, boolean thinking, boolean picking, boolean bet, boolean secondClue,
-                           int ticksLeft, int ticksTotal, List<LaneView> lanes) implements CustomPacketPayload {
+                           int ticksLeft, int ticksTotal, int myTicks, List<LaneView> lanes) implements CustomPacketPayload {
+    /** Marques d'une porte : aucune, fermée à clé par l'adversaire, piège révélé par le flair. */
+    public static final int PLAIN = 0, LOCKED = 1, TRAP = 2;
+
     /** {@code label} : nom du Pokémon, vide tant que la porte est fermée. */
-    public record DoorView(ClueView clue, Optional<ClueView> extra, boolean open, boolean chosen, Component label) {
+    public record DoorView(ClueView clue, Optional<ClueView> extra, boolean open, boolean chosen, int mark, Component label) {
         static final StreamCodec<RegistryFriendlyByteBuf, DoorView> CODEC = StreamCodec.composite(
                 ClueView.CODEC, DoorView::clue,
                 ClueView.CODEC.apply(ByteBufCodecs::optional), DoorView::extra,
                 ByteBufCodecs.BOOL, DoorView::open,
                 ByteBufCodecs.BOOL, DoorView::chosen,
+                ByteBufCodecs.VAR_INT, DoorView::mark,
                 ComponentSerialization.STREAM_CODEC, DoorView::label,
                 DoorView::new);
     }
@@ -45,7 +50,7 @@ public record BoardPayload(int round, BlockPos origin, int lane, boolean thinkin
         @Override
         public BoardPayload decode(RegistryFriendlyByteBuf buf) {
             return new BoardPayload(buf.readVarInt(), buf.readBlockPos(), buf.readInt(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
-                    buf.readBoolean(), buf.readVarInt(), buf.readVarInt(), lanes.decode(buf));
+                    buf.readBoolean(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), lanes.decode(buf));
         }
 
         @Override
@@ -59,12 +64,13 @@ public record BoardPayload(int round, BlockPos origin, int lane, boolean thinkin
             buf.writeBoolean(b.secondClue);
             buf.writeVarInt(b.ticksLeft);
             buf.writeVarInt(b.ticksTotal);
+            buf.writeVarInt(b.myTicks);
             lanes.encode(buf, b.lanes);
         }
     };
 
     public static BoardPayload empty() {
-        return new BoardPayload(0, BlockPos.ZERO, -1, false, false, false, false, 0, 0, List.of());
+        return new BoardPayload(0, BlockPos.ZERO, -1, false, false, false, false, 0, 0, 0, List.of());
     }
 
     @Override

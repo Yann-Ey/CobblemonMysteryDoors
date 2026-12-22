@@ -11,6 +11,7 @@ import io.github.yanney.cobblemonmysterydoors.game.GameManager;
 import io.github.yanney.cobblemonmysterydoors.game.GameSetup;
 import io.github.yanney.cobblemonmysterydoors.game.Plateau;
 import io.github.yanney.cobblemonmysterydoors.game.Say;
+import io.github.yanney.cobblemonmysterydoors.game.Tool;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -25,7 +26,7 @@ import java.util.stream.Stream;
 /**
  * /portes menu | start [joueur1] [joueur2] | stop | passer | musiques
  * /portes arena build | save &lt;coin1&gt; &lt;coin2&gt; ; /portes setarena
- * /portes debug indice &lt;type&gt; | seed &lt;graine&gt;   (tests rapides et plan B en tournage)
+ * /portes debug indice &lt;type&gt; | joker &lt;type&gt; | seed &lt;graine&gt;   (tests rapides et plan B en tournage)
  * /pret : fin de la préparation, pour tous les joueurs.
  */
 public final class DoorsCommands {
@@ -37,6 +38,11 @@ public final class DoorsCommands {
         LiteralArgumentBuilder<CommandSourceStack> clue = Commands.literal("indice");
         for (Clue c : Clue.values()) {
             clue.then(Commands.literal(c.id()).executes(ctx -> GameManager.redeal(c) ? 1 : 0));
+        }
+        LiteralArgumentBuilder<CommandSourceStack> joker = Commands.literal("joker");
+        for (Tool t : Tool.values()) {
+            if (t == Tool.KEY || t == Tool.READY) continue;
+            joker.then(Commands.literal(t.id()).executes(ctx -> GameManager.giveJoker(ctx.getSource().getPlayerOrException(), t) ? 1 : 0));
         }
         LiteralArgumentBuilder<CommandSourceStack> root = Commands.literal("portes")
                 .requires(src -> src.hasPermission(2))
@@ -126,6 +132,7 @@ public final class DoorsCommands {
                 }))
                 .then(Commands.literal("debug")
                         .then(clue)
+                        .then(joker)
                         .then(Commands.literal("seed")
                                 .then(Commands.argument("graine", LongArgumentType.longArg()).executes(ctx -> {
                                     long seed = LongArgumentType.getLong(ctx, "graine");

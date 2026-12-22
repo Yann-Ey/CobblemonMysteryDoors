@@ -15,7 +15,7 @@ final class Board {
     private static final int SOUND_START = 60, CRY_INTERVAL = 50, CRY_GLOW = 30, MUSIC_INTERVAL = 260, MUSIC_TICKS = 240;
 
     private static BoardPayload board = BoardPayload.empty();
-    private static int left;
+    private static int left, mine;
     private static int age;
     private static int crying = -1, cryLeft;
     /** Le joueur a relancé une musique lui-même : les suivantes ne partent plus toutes seules. */
@@ -39,6 +39,7 @@ final class Board {
         }
         board = payload;
         left = payload.ticksLeft();
+        mine = payload.myTicks();
         for (int door = 0; mine(door) != null; door++) {
             askMusic(mine(door).clue());
             mine(door).extra().ifPresent(Board::askMusic);
@@ -59,6 +60,7 @@ final class Board {
         if (GameHud.running()) hideReminders();
         if (board.lanes().isEmpty()) return;
         if (left > 0) left--;
+        if (mine > 0) mine--;
         if (cryLeft > 0 && --cryLeft == 0) silence();
         MusicClip.tick();
         age++;
@@ -93,8 +95,9 @@ final class Board {
         return !board.thinking() || board.ticksTotal() == 0 ? 1f : 1f - left / (float) board.ticksTotal();
     }
 
+    /** Temps qu'il me reste pour choisir. */
     static int secondsLeft() {
-        return left / 20;
+        return mine / 20;
     }
 
     static boolean crying(int lane, int door) {

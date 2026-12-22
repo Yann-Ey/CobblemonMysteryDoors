@@ -14,6 +14,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.level.block.LightBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -168,12 +169,21 @@ public final class Plateau {
         clearDisplays(level);
         for (int lane = 0; lane < LANES; lane++) {
             for (int d = 0; d < DOORS; d++) {
+                bars(level, lane, d, false);
                 BlockPos c = door(origin(), lane, d);
                 for (int dx = -2; dx <= 2; dx++) {
                     for (int y = 1; y <= DOOR_HEIGHT; y++) set(level, c.offset(dx, y, 0), face(dx, y, golden));
                 }
             }
         }
+    }
+
+    /** Des barreaux devant une porte fermée à clé par l'adversaire. */
+    static void bars(ServerLevel level, int lane, int door, boolean locked) {
+        BlockPos c = door(origin(), lane, door);
+        BlockState bar = !locked ? Blocks.AIR.defaultBlockState() : Blocks.IRON_BARS.defaultBlockState()
+                .setValue(IronBarsBlock.EAST, true).setValue(IronBarsBlock.WEST, true);
+        for (int dx = -2; dx <= 2; dx++) for (int y = 1; y <= DOOR_HEIGHT; y++) set(level, c.offset(dx, y, -1), bar);
     }
 
     /** Étapes de l'ouverture : la Ball s'écarte depuis son milieu. */

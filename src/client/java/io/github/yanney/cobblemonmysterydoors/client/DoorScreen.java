@@ -99,14 +99,16 @@ class DoorScreen extends Screen {
 
     private void refresh() {
         BoardPayload.DoorView d = Board.mine(door);
-        secondClue.active = Board.get().secondClue() && d != null && d.extra().isEmpty();
+        // Le bouton n'existe que pour qui a tiré ce bonus.
+        secondClue.visible = Board.get().secondClue() && d != null && d.extra().isEmpty();
         replay.visible = sound() != null;
     }
 
     @Override
     public void tick() {
-        // Temps écoulé ou manche suivante : le choix n'est plus possible.
-        if (!Board.get().picking() || Board.mine(door) == null) onClose();
+        // Temps écoulé, manche suivante ou porte fermée à clé : le choix n'est plus possible.
+        BoardPayload.DoorView d = Board.mine(door);
+        if (!Board.get().picking() || d == null || d.mark() == BoardPayload.LOCKED) onClose();
         else refresh();
     }
 
@@ -124,6 +126,9 @@ class DoorScreen extends Screen {
         g.fill(px + 12, py + 22, px + W - 12, py + 22 + CLUE_H, 0xFF2B2240);
         BoardPayload.DoorView d = Board.mine(door);
         if (d == null) return;
+        if (d.mark() == BoardPayload.TRAP) {
+            g.drawString(font, Component.translatable("door.cobblemonmysterydoors.trap"), px + 24 + font.width(title), py + 8, FairGui.PAPER_VALUE, false);
+        }
         g.pose().pushPose();
         ClueCanvas c = new ClueCanvas(g.pose(), g.bufferSource());
         int x = px + 14, y = py + 24, w = W - 28, h = CLUE_H - 4;

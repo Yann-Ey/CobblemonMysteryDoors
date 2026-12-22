@@ -15,15 +15,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** Objets de jeu : la clé pour choisir une porte, les trois jokers et le bouton « prêt ». */
+/** Objets de jeu : la clé pour choisir une porte, les bonus (pour soi), les malus (contre l'autre) et le bouton « prêt ». */
 public enum Tool {
     KEY(Items.TRIAL_KEY),
     SECOND_CLUE(Items.SPYGLASS),
-    SWAP(Items.ENDER_PEARL),
+    SCENT(Items.BONE),
     SECOND_CHANCE(Items.TOTEM_OF_UNDYING),
+    SWAP(Items.ENDER_PEARL),
+    LOCK(Items.IRON_BARS),
+    HURRY(Items.CLOCK),
     READY(Items.EMERALD);
 
-    static final Set<Tool> JOKERS = Set.of(SECOND_CLUE, SWAP, SECOND_CHANCE);
+    static final List<Tool> BONUSES = List.of(SECOND_CLUE, SCENT, SECOND_CHANCE);
+    static final List<Tool> MALUSES = List.of(SWAP, LOCK, HURRY);
     private static final String TAG = "mysterydoors_tool";
 
     private final Item item;
@@ -40,6 +44,10 @@ public enum Tool {
         return Say.t("tool." + id());
     }
 
+    ChatFormatting color() {
+        return BONUSES.contains(this) ? ChatFormatting.GREEN : MALUSES.contains(this) ? ChatFormatting.RED : ChatFormatting.GOLD;
+    }
+
     Item item() {
         return item;
     }
@@ -49,9 +57,9 @@ public enum Tool {
         CompoundTag tag = new CompoundTag();
         tag.putString(TAG, name());
         s.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-        s.set(DataComponents.ITEM_NAME, title().copy().withStyle(JOKERS.contains(this) ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.GOLD));
+        s.set(DataComponents.ITEM_NAME, title().copy().withStyle(color()));
         s.set(DataComponents.LORE, new ItemLore(List.of(Say.t("tool." + id() + ".desc").copy().withStyle(ChatFormatting.GRAY))));
-        s.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, JOKERS.contains(this));
+        s.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, BONUSES.contains(this) || MALUSES.contains(this));
         return s;
     }
 
