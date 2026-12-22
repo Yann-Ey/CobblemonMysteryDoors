@@ -7,27 +7,25 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.LightBlock;
-import net.minecraft.world.level.block.RotatedPillarBlock;
-import net.minecraft.world.level.block.SlabBlock;
-import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.properties.Half;
-import net.minecraft.world.level.block.state.properties.SlabType;
 
 import java.util.Map;
 
 /**
- * Le décor du plateau : un grand stand de fête foraine, comme celui du menu. Les portes sont au fond de niches, entre des
- * colonnes ; au-dessus, les écrans d'indices, un store rayé et une enseigne « ? ». Devant, une place et des jardins.
- * Le tout est enfermé sous un chapiteau : on ne voit jamais le ciel.
+ * Le décor du plateau : deux salles rondes réunies, une par joueur, chacune sous sa coupole rayée comme un chapiteau.
+ * Les portes sont de grandes Poké Balls bombées, cerclées d'or et d'ampoules, posées sur le mur courbe.
  * Le nord (z négatif) est le côté des joueurs. Coordonnées relatives à l'origine du plateau.
  */
 final class Decor {
-    /** Avant de la façade, et le plus haut bloc du décor. */
-    static final int FRONT = Plateau.WALL_Z - 2, TOP = 31;
-    private static final int LINTEL = 6, CORNICE = 11, SIGN_Y = 18, SQUARE_Z = -12;
-    /** Hauteur du toit du chapiteau contre les murs et à son sommet. */
-    private static final int WALLS = 18, RIDGE = 29;
+    /** Demi-axes d'une salle au sol. L'exposant donne un arrondi un peu plus plat derrière les portes. */
+    private static final double RADIUS_X = 17, RADIUS_Z = 19, ROUND = 2.5;
+    /** Le mur monte droit jusqu'à la corniche, puis la coupole s'arrondit jusqu'à son sommet. */
+    private static final int CORNICE = 15, DOME = 12;
+    static final int TOP = CORNICE + DOME + 1;
+    private static final int STRIPES = 24, FOLDS = 72;
+    private static final int SIGN_Y = 19, SIGN_Z = 6;
+    /** Rayon au carré du cercle d'or autour d'une porte. */
+    private static final int RING = 20;
     private static final String[] MARK = {
             ".###.",
             "#...#",
@@ -47,19 +45,17 @@ final class Decor {
 
     static void plan(Map<BlockPos, BlockState> plan, BlockPos origin) {
         Decor d = new Decor(plan, origin);
-        d.empty();
+        d.shell();
         d.ground();
-        d.facade();
+        d.hedge();
         for (int lane = 0; lane < Plateau.LANES; lane++) {
-            int center = lane == 0 ? Plateau.LANE_X : -Plateau.LANE_X;
-            for (int door = 0; door < Plateau.DOORS; door++) d.niche(center + (1 - door) * Plateau.DOOR_SPACING, lane);
+            for (int door = 0; door < Plateau.DOORS; door++) d.frame(Plateau.door(BlockPos.ZERO, lane, door), lane);
+            int center = Plateau.laneX(lane);
             d.sign(center);
+            d.chandelier(center);
         }
-        d.awning();
-        d.tower(0, true);
-        d.tower(-Plateau.HALF_WIDTH + 1, false);
-        d.tower(Plateau.HALF_WIDTH - 1, false);
-        d.tent();
+        d.column(0, 6);
+        d.column(0, -20);
     }
 
     private void put(int x, int y, int z, BlockState s) {
@@ -70,14 +66,6 @@ final class Decor {
         put(x, y, z, b.defaultBlockState());
     }
 
-    private static BlockState stairs(Block b, Direction back, Half half) {
-        return b.defaultBlockState().setValue(StairBlock.FACING, back).setValue(StairBlock.HALF, half);
-    }
-
-    private static BlockState slab(Block b, SlabType type) {
-        return b.defaultBlockState().setValue(SlabBlock.TYPE, type);
-    }
-
     private static BlockState light() {
         return Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 15);
     }
@@ -86,226 +74,184 @@ final class Decor {
         return b.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true);
     }
 
-    /** Une bande violette, une bande crème. */
-    private static BlockState stripe(int x) {
-        return (Math.floorMod(x, 2) == 0 ? Blocks.PURPLE_WOOL : Blocks.WHITE_WOOL).defaultBlockState();
+    // ---------------------------------------------------------------- salles
+
+    /** Distance au centre de la salle la plus proche : 0 au centre, 1 sur le mur. */
+    private static double reach(int x, int z) {
+        double dx = (Math.abs(x) - Plateau.LANE_X) / RADIUS_X, dz = (z - Plateau.STAND_Z) / RADIUS_Z;
+        return Math.pow(Math.abs(dx), ROUND) + Math.pow(Math.abs(dz), ROUND);
     }
 
-    // ---------------------------------------------------------------- espace et sol
+    private static boolean inside(int x, int y, int z) {
+        if (y < 1) return false;
+        double up = Math.max(0, y - CORNICE) / (double) DOME;
+        return Math.pow(reach(x, z), 2 / ROUND) + up * up < 1;
+    }
 
-    private void empty() {
+    private static boolean touchesInside(int x, int y, int z) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -1; dz <= 1; dz++) if (inside(x + dx, y + dy, z + dz)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Numéro de la part de cercle où se trouve ce bloc, vu du centre de sa salle. */
+    private static int slice(int x, int z, int count) {
+        double angle = Math.atan2(z - Plateau.STAND_Z, Math.abs(x) - Plateau.LANE_X) / (2 * Math.PI) + 0.5;
+        return (int) Math.floor(angle * count + 0.5) % count;
+    }
+
+    private void shell() {
         for (int x = -Plateau.HALF_WIDTH; x <= Plateau.HALF_WIDTH; x++) {
             for (int z = Plateau.FRONT_Z; z <= Plateau.BACK_Z; z++) {
                 for (int y = 1; y <= TOP; y++) {
-                    BlockState s = Blocks.AIR.defaultBlockState();
-                    if (z < FRONT - 1 && (y == 6 || y == 15) && x % 6 == 0 && z % 6 == 0) s = light();
-                    put(x, y, z, s);
+                    boolean in = inside(x, y, z);
+                    if (in) put(x, y, z, (y == 5 || y == 13 || y == 21) && x % 6 == 0 && z % 6 == 0 ? light() : Blocks.AIR.defaultBlockState());
+                    else put(x, y, z, touchesInside(x, y, z) ? wall(x, y, z) : Blocks.AIR.defaultBlockState());
                 }
             }
         }
     }
 
+    /** De bas en haut : une plinthe claire, un rideau plissé, une corniche dorée à ampoules, puis la toile rayée. */
+    private static BlockState wall(int x, int y, int z) {
+        Block b;
+        if (y == 1) b = Blocks.CHISELED_QUARTZ_BLOCK;
+        else if (y == 2) b = Blocks.GOLD_BLOCK;
+        else if (y < CORNICE - 1) b = slice(x, z, FOLDS) % 3 == 0 ? Blocks.PURPLE_CONCRETE : Blocks.PURPLE_WOOL;
+        else if (y == CORNICE - 1) b = Blocks.SMOOTH_QUARTZ;
+        else if (y == CORNICE) b = slice(x, z, FOLDS) % 3 == 0 ? Blocks.OCHRE_FROGLIGHT : Blocks.GOLD_BLOCK;
+        else {
+            double r = Math.pow(reach(x, z), 1 / ROUND);
+            if (r < 0.14) b = Blocks.OCHRE_FROGLIGHT;
+            else if (r < 0.24) b = Blocks.GOLD_BLOCK;
+            else b = slice(x, z, STRIPES) % 2 == 0 ? Blocks.PURPLE_WOOL : Blocks.WHITE_WOOL;
+        }
+        return b.defaultBlockState();
+    }
+
+    /** Des anneaux concentriques autour d'une grande Poké Ball, rouge pour le premier joueur, bleue pour l'autre. */
     private void ground() {
         for (int x = -Plateau.HALF_WIDTH; x <= Plateau.HALF_WIDTH; x++) {
             for (int z = Plateau.FRONT_Z; z <= Plateau.BACK_Z; z++) {
                 int dx = Math.abs(x) - Plateau.LANE_X, dz = z - Plateau.STAND_Z;
-                boolean square = z >= FRONT || Math.abs(dx) <= 9 && z >= SQUARE_Z;
-                BlockState ball = ball(dx * dx + dz * dz, dz, x > 0);
+                double r = Math.sqrt(dx * dx + dz * dz);
+                BlockState ball = ball(r, dz, x > 0);
                 if (ball != null) put(x, 0, z, ball);
-                else if (z >= FRONT) put(x, 0, z, Blocks.DARK_OAK_PLANKS);
-                else if (Math.abs(dx) == 9 && square || z == SQUARE_Z && square) put(x, 0, z, Blocks.STRIPPED_DARK_OAK_WOOD);
-                else if (square) put(x, 0, z, (x + z) % 2 == 0 ? Blocks.SMOOTH_SANDSTONE : Blocks.CUT_SANDSTONE);
-                else garden(x, z);
+                else if (r < 8.5) put(x, 0, z, Blocks.GOLD_BLOCK);
+                else if (r < 12.5) put(x, 0, z, Blocks.SMOOTH_SANDSTONE);
+                else if (r < 13.5) put(x, 0, z, Blocks.PURPLE_CONCRETE);
+                else put(x, 0, z, slice(x, z, STRIPES) % 2 == 0 ? Blocks.SMOOTH_SANDSTONE : Blocks.CUT_SANDSTONE);
             }
         }
-        for (int x : new int[]{-23, -3, 3, 23}) for (int z : new int[]{-11, -2}) lamp(x, z);
     }
 
-    /** Un cercle de Poké Ball sous chaque joueur, rouge à gauche, bleu à droite. */
-    private static BlockState ball(int d2, int dz, boolean red) {
-        if (d2 <= 2) return Blocks.WHITE_CONCRETE.defaultBlockState();
-        if (d2 <= 6 || d2 <= 30 && dz == 0 || d2 > 22 && d2 <= 30) return Blocks.BLACK_CONCRETE.defaultBlockState();
-        if (d2 > 22) return null;
-        return (dz <= 0 ? Blocks.WHITE_CONCRETE : red ? Blocks.RED_CONCRETE : Blocks.BLUE_CONCRETE).defaultBlockState();
+    private static BlockState ball(double r, int dz, boolean red) {
+        if (r > 7.5) return null;
+        if (r < 1.5) return Blocks.WHITE_CONCRETE.defaultBlockState();
+        if (r < 2.9 || dz == 0 || r > 6.5) return Blocks.BLACK_CONCRETE.defaultBlockState();
+        return (dz < 0 ? Blocks.WHITE_CONCRETE : red ? Blocks.RED_CONCRETE : Blocks.BLUE_CONCRETE).defaultBlockState();
     }
 
-    /** Pelouse, fleurs, et des haies au milieu et sur les bords. */
-    private void garden(int x, int z) {
-        put(x, 0, z, Blocks.GRASS_BLOCK);
-        int a = Math.abs(x), n = Math.floorMod(a * 31 + z * 17 + a * z, 11);
-        if (a == 0) {
-            put(x, 1, z, leaves(z % 3 == 0 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.AZALEA_LEAVES));
-            put(x, 2, z, Blocks.BARRIER);
-        } else if (a >= Plateau.HALF_WIDTH - 1 || z <= Plateau.FRONT_Z + 1) {
-            put(x, 1, z, leaves(n < 4 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.AZALEA_LEAVES));
-        } else if (n < 5) {
-            put(x, 1, z, n == 0 ? Blocks.ALLIUM : n == 1 ? Blocks.OXEYE_DAISY : n == 2 ? Blocks.AZURE_BLUET : Blocks.SHORT_GRASS);
+    /** Une haie fleurie entre les deux salles, que les joueurs ne peuvent pas franchir. */
+    private void hedge() {
+        for (int z = Plateau.FRONT_Z; z <= Plateau.WALL_Z; z++) {
+            if (!inside(0, 1, z)) continue;
+            put(0, 1, z, leaves(z % 3 == 0 ? Blocks.FLOWERING_AZALEA_LEAVES : Blocks.AZALEA_LEAVES));
+            put(0, 2, z, Blocks.BARRIER);
         }
     }
 
-    private void lamp(int x, int z) {
-        put(x, 1, z, Blocks.DARK_OAK_LOG);
-        put(x, 2, z, Blocks.DARK_OAK_FENCE);
-        put(x, 3, z, Blocks.DARK_OAK_FENCE);
-        put(x, 4, z, Blocks.LANTERN);
-    }
+    // ---------------------------------------------------------------- portes
 
-    // ---------------------------------------------------------------- façade
-
-    /** Le bâtiment plein, creusé ensuite par les niches. */
-    private void facade() {
-        BlockState beam = Blocks.STRIPPED_DARK_OAK_LOG.defaultBlockState().setValue(RotatedPillarBlock.AXIS, Direction.Axis.X);
-        for (int x = -Plateau.HALF_WIDTH; x <= Plateau.HALF_WIDTH; x++) {
-            for (int z = FRONT; z <= Plateau.BACK_Z; z++) {
-                for (int y = 1; y <= CORNICE; y++) {
-                    boolean front = z == FRONT;
-                    if (z > Plateau.WALL_Z && y > Plateau.ALCOVE_HEIGHT + 1) break;
-                    put(x, y, z, front && (y == LINTEL || y == CORNICE) ? beam : Blocks.DARK_OAK_PLANKS.defaultBlockState());
+    /** Le tour rond d'une porte, et l'alcôve à rideau où attend le Pokémon. */
+    private void frame(BlockPos at, int lane) {
+        int cx = at.getX(), cz = at.getZ();
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int y = 0; y <= 8; y++) {
+                int dy = y - Plateau.DOOR_Y, d2 = dx * dx + dy * dy;
+                boolean ring = d2 > Plateau.BALL && d2 <= RING;
+                for (int z = cz + 1; z <= cz + 7; z++) {
+                    boolean room = inside(cx + dx, y, z);
+                    boolean hollow = z < cz + 6 && y > 0 && (room ? d2 <= Plateau.BALL : Math.abs(dx) <= 3 && y <= 7);
+                    if (hollow) put(cx + dx, y, z, Blocks.AIR);
+                    else if (!room && z == cz + 6) put(cx + dx, y, z, Math.floorMod(dx, 2) == 0 ? Blocks.PURPLE_WOOL : Blocks.MAGENTA_WOOL);
+                    else if (!room || ring) put(cx + dx, y, z, y == 0 ? Blocks.SMOOTH_QUARTZ : Blocks.PURPLE_CONCRETE);
                 }
+                if (d2 > RING) continue;
+                // Le mur courbe s'efface devant la porte.
+                if (y > 0) for (int z = cz - 5; z < cz; z++) put(cx + dx, y, z, Blocks.AIR);
+                if (!ring) continue;
+                put(cx + dx, y, cz, Blocks.SMOOTH_QUARTZ);
+                int bulb = (int) Math.round(Math.atan2(dy, dx) / (Math.PI / 12));
+                put(cx + dx, y, cz - 1, bulb % 3 == 0 ? Blocks.OCHRE_FROGLIGHT : Blocks.GOLD_BLOCK);
             }
         }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int z = cz - 4; z <= cz - 2; z++) put(cx + dx, 0, z, lane == 0 ? Blocks.RED_WOOL : Blocks.BLUE_WOOL);
+        }
+        for (int z = cz + 1; z <= cz + 5; z += 2) put(cx, 7, z, light());
+        // Éclaire la Ball de face.
+        put(cx, 6, cz - 3, light());
+        put(cx, 2, cz - 3, light());
     }
 
-    /** Une porte au fond de sa niche : colonnes claires, arche, lanternes et rideau derrière le Pokémon. */
-    private void niche(int cx, int lane) {
-        for (int side = -1; side <= 1; side += 2) {
-            int x = cx + side * 3;
-            for (int y = 2; y < LINTEL - 1; y++) put(x, y, FRONT, Blocks.QUARTZ_PILLAR);
-            put(x, 1, FRONT, Blocks.CHISELED_QUARTZ_BLOCK);
-            put(x, LINTEL - 1, FRONT, Blocks.CHISELED_QUARTZ_BLOCK);
-            put(x, 1, FRONT - 1, stairs(Blocks.QUARTZ_STAIRS, Direction.SOUTH, Half.BOTTOM));
-            put(x, LINTEL - 1, FRONT - 1, stairs(Blocks.QUARTZ_STAIRS, Direction.SOUTH, Half.TOP));
-            put(x, LINTEL - 2, FRONT - 1, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
-        }
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int z = FRONT; z < Plateau.WALL_Z; z++) {
-                put(cx + dx, 0, z, dx == -2 || dx == 2 ? Blocks.DARK_OAK_PLANKS : lane == 0 ? Blocks.RED_WOOL : Blocks.BLUE_WOOL);
-                for (int y = 1; y <= Plateau.DOOR_HEIGHT; y++) put(cx + dx, y, z, Blocks.AIR);
-            }
-            for (int z = Plateau.WALL_Z + 1; z < Plateau.BACK_Z; z++) {
-                boolean back = z == Plateau.BACK_Z - 1;
-                put(cx + dx, 0, z, Blocks.SMOOTH_QUARTZ);
-                for (int y = 1; y <= Plateau.ALCOVE_HEIGHT; y++) {
-                    put(cx + dx, y, z, back ? dx % 2 == 0 ? Blocks.PURPLE_WOOL : Blocks.MAGENTA_WOOL : Blocks.AIR);
-                }
-            }
-        }
-        // Le cadre en bois devient une arche au ras de la façade.
-        put(cx - 2, Plateau.DOOR_HEIGHT, FRONT, stairs(Blocks.DARK_OAK_STAIRS, Direction.WEST, Half.TOP));
-        put(cx + 2, Plateau.DOOR_HEIGHT, FRONT, stairs(Blocks.DARK_OAK_STAIRS, Direction.EAST, Half.TOP));
-        for (int z = 1; z <= 5; z += 2) put(cx, 5, Plateau.WALL_Z + z, light());
-        put(cx, 5, FRONT, light());
-    }
+    // ---------------------------------------------------------------- ornements
 
-    /** Le store rayé, qui descend vers les joueurs, avec un bord en festons et des ampoules. */
-    private void awning() {
-        for (int x = -Plateau.HALF_WIDTH; x <= Plateau.HALF_WIDTH; x++) {
-            put(x, CORNICE + 3, FRONT + 1, stripe(x));
-            put(x, CORNICE + 2, FRONT, stripe(x));
-            put(x, CORNICE + 2, FRONT + 1, stripe(x));
-            put(x, CORNICE + 1, FRONT, stripe(x));
-            put(x, CORNICE + 1, FRONT - 1, stripe(x));
-            if (Math.floorMod(x, 2) == 0) put(x, CORNICE, FRONT - 1, stripe(x));
-            put(x, CORNICE + 3, FRONT + 2, slab(Blocks.DARK_OAK_SLAB, SlabType.BOTTOM));
-            put(x, CORNICE + 1, FRONT + 2, Blocks.DARK_OAK_PLANKS);
-            put(x, CORNICE + 2, FRONT + 2, Blocks.DARK_OAK_PLANKS);
-        }
-    }
-
-    /** Un grand disque doré et violet, avec un point d'interrogation lumineux en relief. */
+    /** Un disque doré et violet suspendu sous la coupole, avec un point d'interrogation lumineux en relief. */
     private void sign(int cx) {
-        for (int dx = -5; dx <= 5; dx++) {
-            for (int dy = -5; dy <= 5; dy++) {
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dy = -4; dy <= 4; dy++) {
                 int d2 = dx * dx + dy * dy;
-                if (d2 > 29) continue;
-                put(cx + dx, SIGN_Y + dy, FRONT + 1, d2 > 18 ? Blocks.GOLD_BLOCK : Blocks.PURPLE_CONCRETE);
-                put(cx + dx, SIGN_Y + dy, FRONT + 2, Blocks.DARK_OAK_PLANKS);
-                if (d2 > 18) put(cx + dx, SIGN_Y + dy, FRONT, Blocks.GOLD_BLOCK);
+                if (d2 > RING) continue;
+                put(cx + dx, SIGN_Y + dy, SIGN_Z, d2 > 12 ? Blocks.GOLD_BLOCK : Blocks.PURPLE_CONCRETE);
+                if (d2 > 12) put(cx + dx, SIGN_Y + dy, SIGN_Z - 1, Blocks.GOLD_BLOCK);
             }
         }
         for (int row = 0; row < MARK.length; row++) {
             for (int col = 0; col < 5; col++) {
                 // Vu depuis le nord, x diminue vers la droite.
-                if (MARK[row].charAt(col) == '#') put(cx + 2 - col, SIGN_Y + 3 - row, FRONT, Blocks.OCHRE_FROGLIGHT);
+                if (MARK[row].charAt(col) == '#') put(cx + 2 - col, SIGN_Y + 3 - row, SIGN_Z - 1, Blocks.OCHRE_FROGLIGHT);
             }
         }
+        hang(cx, SIGN_Y + 5, SIGN_Z);
     }
 
-    /** Hauteur de la toile : elle monte depuis les trois murs du côté des joueurs. */
-    private static int roof(int x, int z) {
-        int in = Math.min(Plateau.HALF_WIDTH - Math.abs(x), z - Plateau.FRONT_Z);
-        return Math.min(RIDGE, WALLS + in * 3 / 5);
+    /** Une chaîne jusqu'à la toile. */
+    private void hang(int x, int from, int z) {
+        for (int y = from; inside(x, y, z); y++) put(x, y, z, Blocks.CHAIN);
     }
 
-    /** Une rayure large de deux blocs. */
-    private static BlockState wide(int i) {
-        return stripe(Math.floorDiv(i, 2));
-    }
-
-    /** Le chapiteau : un soubassement en bois, des murs et un toit en toile rayée, deux lustres. */
-    private void tent() {
-        int back = FRONT + 3;
-        for (int x = -Plateau.HALF_WIDTH; x <= Plateau.HALF_WIDTH; x++) {
-            for (int z = Plateau.FRONT_Z; z <= back; z++) {
-                boolean side = Math.abs(x) == Plateau.HALF_WIDTH, front = z == Plateau.FRONT_Z;
-                int h = roof(x, z);
-                // Sur les pentes de côté les rayures suivent z, sur celle de devant elles suivent x.
-                BlockState cloth = wide(Plateau.HALF_WIDTH - Math.abs(x) < z - Plateau.FRONT_Z ? z : x);
-                put(x, h, z, cloth);
-                put(x, h + 1, z, cloth);
-                if (z == back) {
-                    for (int y = CORNICE + 1; y < h; y++) put(x, y, z, Blocks.DARK_OAK_PLANKS);
-                } else if ((side || front) && z < FRONT - 1) {
-                    int along = front ? x : z;
-                    for (int y = 1; y < h; y++) {
-                        put(x, y, z, along % 6 == 0 || y == 4 ? Blocks.STRIPPED_DARK_OAK_WOOD.defaultBlockState()
-                                : y < 4 ? Blocks.DARK_OAK_PLANKS.defaultBlockState() : wide(along));
-                    }
-                } else if (side) {
-                    for (int y = CORNICE + 1; y < h; y++) {
-                        if (plan.get(origin.offset(x, y, z)).isAir()) put(x, y, z, Blocks.DARK_OAK_PLANKS);
-                    }
-                }
-            }
-        }
-        chandelier(Plateau.LANE_X, 0);
-        chandelier(-Plateau.LANE_X, 0);
-    }
-
-    private void chandelier(int cx, int cz) {
-        int y = WALLS - 1;
-        for (int up = y + 1; up < roof(cx, cz); up++) put(cx, up, cz, Blocks.CHAIN);
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                int d = Math.abs(dx) + Math.abs(dz);
-                if (d == 0) put(cx, y, cz, Blocks.GOLD_BLOCK);
-                else if (dx == 0 || dz == 0) put(cx + dx, y, cz + dz, d == 2 ? Blocks.OCHRE_FROGLIGHT : Blocks.STRIPPED_DARK_OAK_WOOD);
-                if (d == 2 && (dx == 0 || dz == 0)) {
+    /** Un grand anneau d'ampoules au milieu de la salle. */
+    private void chandelier(int cx) {
+        int y = CORNICE + 3, cz = Plateau.STAND_Z;
+        for (int dx = -5; dx <= 5; dx++) {
+            for (int dz = -5; dz <= 5; dz++) {
+                double r = Math.sqrt(dx * dx + dz * dz);
+                if (r < 4.5 || r >= 5.5) continue;
+                boolean bulb = Math.floorMod(dx + dz, 2) == 0;
+                put(cx + dx, y, cz + dz, bulb ? Blocks.OCHRE_FROGLIGHT : Blocks.GOLD_BLOCK);
+                if (dx == 0 || dz == 0) {
                     put(cx + dx, y - 1, cz + dz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+                    hang(cx + dx, y + 1, cz + dz);
                 }
             }
         }
     }
 
-    /** Une tour carrée qui dépasse de la façade ; celle du milieu a un toit pointu, les autres touchent la toile. */
-    private void tower(int cx, boolean spire) {
-        int half = 1, top = CORNICE + 5;
-        for (int dx = -half; dx <= half; dx++) {
-            boolean corner = Math.abs(dx) == half;
-            for (int z = FRONT - 1; z <= FRONT + 1; z++) {
-                for (int y = 1; y <= top; y++) {
-                    Block b = y == 1 || y == top ? Blocks.CHISELED_QUARTZ_BLOCK : corner ? Blocks.QUARTZ_PILLAR
-                            : y == LINTEL || y == CORNICE ? Blocks.OCHRE_FROGLIGHT : Blocks.PURPLE_CONCRETE;
-                    put(cx + dx, y, z, b);
+    /** Une colonne en sucre d'orge, dont la bande violette tourne en montant. */
+    private void column(int cx, int cz) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int y = 1; y <= TOP && (y <= 2 || inside(cx, y, cz) || y <= CORNICE); y++) {
+                    boolean cap = y <= 2 || y == CORNICE;
+                    double turn = Math.atan2(dz, dx) / (2 * Math.PI) + y / 10.0;
+                    put(cx + dx, y, cz + dz, cap ? Blocks.GOLD_BLOCK
+                            : Math.floorMod((int) Math.floor(turn * 4), 2) == 0 ? Blocks.PURPLE_CONCRETE : Blocks.SMOOTH_QUARTZ);
                 }
-                put(cx + dx, top + 1, z, Blocks.PURPLE_WOOL);
-                if (!corner || z == FRONT) put(cx + dx, top + 2, z, Blocks.WHITE_WOOL);
             }
         }
-        if (!spire) return;
-        put(cx, top + 3, FRONT, Blocks.PURPLE_WOOL);
-        put(cx, top + 4, FRONT, Blocks.PURPLE_WOOL);
-        put(cx, top + 5, FRONT, Blocks.GOLD_BLOCK);
-        put(cx, top + 6, FRONT, Blocks.LIGHTNING_ROD);
     }
 }

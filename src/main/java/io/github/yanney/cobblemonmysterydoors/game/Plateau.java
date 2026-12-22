@@ -34,24 +34,28 @@ import java.util.function.BiConsumer;
  */
 public final class Plateau {
     public static final int LANES = 2, DOORS = 3;
-    /** Écart entre les centres des deux allées et le milieu du plateau. */
-    static final int LANE_X = 12;
-    static final int DOOR_SPACING = 7;
-    /** Distance entre les joueurs et le mur des portes. */
-    public static final int WALL_Z = 10;
-    static final int HALF_WIDTH = 26, FRONT_Z = -14, BACK_Z = 18;
-    static final int DOOR_HEIGHT = 5, AIM_HEIGHT = 11, ALCOVE_HEIGHT = 6;
-    /** Place des joueurs, assez loin pour voir les trois portes et leurs écrans d'un coup. */
-    static final int STAND_Z = -6;
+    /** Écart entre les centres des deux salles et le milieu du plateau. */
+    static final int LANE_X = 14;
+    static final int DOOR_SPACING = 9;
+    /** Place de la porte du milieu ; les deux autres avancent un peu, le long du mur courbe. */
+    static final int WALL_Z = 12, SIDE_FORWARD = 2;
+    static final int HALF_WIDTH = 33, FRONT_Z = -28, BACK_Z = 20;
+    /** Hauteur du centre de la Poké Ball, et son rayon au carré en blocs. */
+    static final int DOOR_Y = 4, BALL = 10;
+    private static final int BALL_RADIUS = 3, BULGE = 5, AIM_HEIGHT = 15;
+    /** Place des joueurs : le centre de la salle, assez loin pour voir les trois portes et leurs écrans d'un coup. */
+    static final int STAND_Z = -7;
     /** Milieu de l'écran d'indice, au-dessus du sol. */
-    public static final double PANEL_Y = 8.5;
-    /** L'écran est posé sur l'avant de la façade, deux blocs devant la porte. */
-    public static final double PANEL_Z = Decor.FRONT - WALL_Z - 0.03;
+    public static final double PANEL_Y = 11.7;
+    /** L'écran est posé au-dessus du cercle d'or, un bloc devant la porte. */
+    public static final double PANEL_Z = -1.05;
+    /** Les écrans de côté sont tournés vers le joueur. */
+    private static final float PANEL_TURN = 24;
 
-    private static final int BLOCKS_PER_TICK = 1500;
+    private static final int BLOCKS_PER_TICK = 2500;
     private static final String TAG = "cobblemonmysterydoors.display";
     /** Place disponible derrière une porte. */
-    private static final float MAX_WIDTH = 4.2f, MAX_HEIGHT = 4.8f, MIN_HEIGHT = 2.6f;
+    private static final float MAX_WIDTH = 5f, MAX_HEIGHT = 5.8f, MIN_HEIGHT = 4f;
 
     /** Le bouton de la Poké Ball, en relief au milieu de la porte. */
     private static final BlockState BUTTON = Blocks.POLISHED_BLACKSTONE_BUTTON.defaultBlockState()
@@ -68,25 +72,33 @@ public final class Plateau {
 
     /** Milieu d'une porte, au niveau du sol. Vu de face, la porte 0 est à gauche. */
     public static BlockPos door(BlockPos origin, int lane, int door) {
-        int center = lane == 0 ? LANE_X : -LANE_X;
-        return origin.offset(center + (1 - door) * DOOR_SPACING, 0, WALL_Z);
+        return origin.offset(laneX(lane) + (1 - door) * DOOR_SPACING, 0, door == 1 ? WALL_Z : WALL_Z - SIDE_FORWARD);
+    }
+
+    static int laneX(int lane) {
+        return lane == 0 ? LANE_X : -LANE_X;
+    }
+
+    /** Angle de l'écran d'indice d'une porte, en degrés, 180 étant plein nord. */
+    public static float panelYaw(int door) {
+        return 180 + (1 - door) * PANEL_TURN;
     }
 
     public static Vec3 stand(int lane) {
         BlockPos o = origin();
-        return new Vec3(o.getX() + (lane == 0 ? LANE_X : -LANE_X) + 0.5, o.getY() + 1, o.getZ() + STAND_Z + 0.5);
+        return new Vec3(o.getX() + laneX(lane) + 0.5, o.getY() + 1, o.getZ() + STAND_Z + 0.5);
     }
 
     /** La porte (ou son écran) que ce joueur regarde, ou -1. */
     public static int aimed(ServerPlayer p, int lane) {
         BlockPos o = origin();
         Vec3 eye = p.getEyePosition(), look = p.getLookAngle();
-        double t = (o.getZ() + Decor.FRONT - eye.z) / look.z;
-        if (look.z < 0.05 || t < 0) return -1;
-        double x = eye.x + look.x * t, y = eye.y + look.y * t - o.getY();
-        if (y < 0 || y > AIM_HEIGHT + 1) return -1;
+        if (look.z < 0.05) return -1;
         for (int d = 0; d < DOORS; d++) {
-            if (Math.abs(x - (door(o, lane, d).getX() + 0.5)) <= DOOR_SPACING / 2.0) return d;
+            BlockPos door = door(o, lane, d);
+            double t = (door.getZ() - 1 - eye.z) / look.z;
+            double x = eye.x + look.x * t, y = eye.y + look.y * t - o.getY();
+            if (t > 0 && y >= 0 && y <= AIM_HEIGHT && Math.abs(x - (door.getX() + 0.5)) <= DOOR_SPACING / 2.0) return d;
         }
         return -1;
     }
@@ -102,14 +114,20 @@ public final class Plateau {
         PENDING.addAll(plan.entrySet());
     }
 
-    /** Un bloc de la porte : une Poké Ball ronde dans un cadre en bois, dorée à la dernière manche. */
-    private static BlockState face(int dx, int y, boolean golden) {
-        if (Math.abs(dx) == 2 && (y == 1 || y == DOOR_HEIGHT)) return Blocks.STRIPPED_DARK_OAK_WOOD.defaultBlockState();
-        if (y == 3) {
-            return (dx == 0 ? golden ? Blocks.SEA_LANTERN : Blocks.SMOOTH_QUARTZ : Blocks.BLACK_CONCRETE).defaultBlockState();
-        }
-        if (y > 3) return (golden ? Blocks.GOLD_BLOCK : Blocks.RED_CONCRETE).defaultBlockState();
+    /** Un bloc de la porte : une Poké Ball ronde, dorée à la dernière manche. */
+    private static BlockState face(int dx, int dy, boolean golden) {
+        int d2 = dx * dx + dy * dy;
+        if (d2 == 0) return (golden ? Blocks.SEA_LANTERN : Blocks.SMOOTH_QUARTZ).defaultBlockState();
+        if (dy == 0 || d2 == 1) return Blocks.BLACK_CONCRETE.defaultBlockState();
+        if (dy > 0) return (golden ? Blocks.GOLD_BLOCK : Blocks.RED_WOOL).defaultBlockState();
         return Blocks.WHITE_CONCRETE.defaultBlockState();
+    }
+
+    /** Parcourt les cases rondes d'une porte. */
+    private static void ball(BiConsumer<Integer, Integer> cell) {
+        for (int dx = -BALL_RADIUS; dx <= BALL_RADIUS; dx++) {
+            for (int dy = -BALL_RADIUS; dy <= BALL_RADIUS; dy++) if (dx * dx + dy * dy <= BALL) cell.accept(dx, dy);
+        }
     }
 
     static boolean building() {
@@ -141,38 +159,35 @@ public final class Plateau {
     private static void close(BiConsumer<BlockPos, BlockState> put, boolean golden) {
         for (int lane = 0; lane < LANES; lane++) {
             for (int d = 0; d < DOORS; d++) {
-                BlockPos c = door(origin(), lane, d);
-                for (int dx = -2; dx <= 2; dx++) {
-                    for (int y = 1; y <= DOOR_HEIGHT; y++) {
-                        put.accept(c.offset(dx, y, 0), face(dx, y, golden));
-                        put.accept(c.offset(dx, y, -1), dx == 0 && y == 3 ? BUTTON : Blocks.AIR.defaultBlockState());
-                    }
-                }
+                BlockPos c = door(origin(), lane, d).above(DOOR_Y);
+                ball((dx, dy) -> {
+                    put.accept(c.offset(dx, dy, 0), face(dx, dy, golden));
+                    // Le milieu avance d'un bloc : la Ball est bombée.
+                    put.accept(c.offset(dx, dy, -1), dx * dx + dy * dy <= BULGE ? face(dx, dy, golden) : Blocks.AIR.defaultBlockState());
+                    put.accept(c.offset(dx, dy, -2), dx == 0 && dy == 0 ? BUTTON : Blocks.AIR.defaultBlockState());
+                });
             }
         }
     }
 
     /** Des barreaux devant une porte fermée à clé par l'adversaire. */
     static void bars(ServerLevel level, int lane, int door, boolean locked) {
-        BlockPos c = door(origin(), lane, door);
+        BlockPos c = door(origin(), lane, door).above(DOOR_Y);
         BlockState bar = !locked ? Blocks.AIR.defaultBlockState() : Blocks.IRON_BARS.defaultBlockState()
                 .setValue(IronBarsBlock.EAST, true).setValue(IronBarsBlock.WEST, true);
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int y = 1; y <= DOOR_HEIGHT; y++) set(level, c.offset(dx, y, -1), !locked && dx == 0 && y == 3 ? BUTTON : bar);
-        }
+        ball((dx, dy) -> set(level, c.offset(dx, dy, -2), !locked && dx == 0 && dy == 0 ? BUTTON : bar));
     }
 
     /** Étapes de l'ouverture : la Ball s'écarte depuis son milieu. */
-    static final int OPEN_STEPS = 3;
+    static final int OPEN_STEPS = BALL_RADIUS + 1;
 
     static void openStep(ServerLevel level, int lane, int door, int step) {
-        BlockPos c = door(origin(), lane, door);
-        if (step == 0) set(level, c.offset(0, 3, -1), Blocks.AIR.defaultBlockState());
-        for (int dx = -2; dx <= 2; dx++) {
-            set(level, c.offset(dx, 3 - step, 0), Blocks.AIR.defaultBlockState());
-            set(level, c.offset(dx, 3 + step, 0), Blocks.AIR.defaultBlockState());
-        }
-        level.playSound(null, c.above(2), SoundEvents.PISTON_CONTRACT, SoundSource.BLOCKS, 1.5f, 0.7f + step * 0.2f);
+        BlockPos c = door(origin(), lane, door).above(DOOR_Y);
+        ball((dx, dy) -> {
+            if (Math.abs(dy) != step) return;
+            for (int z = -2; z <= 0; z++) set(level, c.offset(dx, dy, z), Blocks.AIR.defaultBlockState());
+        });
+        level.playSound(null, c, SoundEvents.PISTON_CONTRACT, SoundSource.BLOCKS, 1.5f, 0.7f + step * 0.2f);
     }
 
     /** Montre un Pokémon derrière sa porte, mis à une taille qui remplit bien l'alcôve. */
@@ -188,7 +203,7 @@ public final class Plateau {
         copy.setScaleModifier(Math.min(scale, Math.max(1f, MIN_HEIGHT / height)));
         PokemonEntity e = new PokemonEntity(level, copy, CobblemonEntities.POKEMON);
         BlockPos c = door(origin(), lane, door);
-        e.moveTo(c.getX() + 0.5, c.getY() + 1, c.getZ() + 1.2, 180f, 0f);
+        e.moveTo(c.getX() + 0.5, c.getY() + 1, c.getZ() + 1.6, 180f, 0f);
         e.setYHeadRot(180f);
         e.setYBodyRot(180f);
         e.setNoAi(true);

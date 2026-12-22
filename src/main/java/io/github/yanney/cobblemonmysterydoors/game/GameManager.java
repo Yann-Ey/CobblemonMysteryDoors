@@ -198,7 +198,7 @@ public final class GameManager {
     private static void seat(ServerPlayer p, Lane lane) {
         Vec3 at = Plateau.stand(lane.index);
         p.stopRiding();
-        p.teleportTo(level(), at.x, at.y, at.z, 0f, -4f);
+        p.teleportTo(level(), at.x, at.y, at.z, 0f, -9f);
         p.setGameMode(GameType.ADVENTURE);
         p.getFoodData().eat(20, 1f);
         p.setHealth(p.getMaxHealth());

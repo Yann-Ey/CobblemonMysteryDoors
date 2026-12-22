@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Les écrans d'indices au-dessus des portes. */
 final class PanelRenderer {
-    private static final float SCALE = 0.05f;
+    private static final float SCALE = 0.06f;
     private static final int W = 124, H = 84, BORDER = 3, TITLE = 12;
     private static final int FRAME = FairGui.INK, SCREEN = 0xFF2B2240, CLOTH = FairGui.CLOTH, CHOSEN = 0xFFFFC83D;
     private static final double MAX_DISTANCE = 96;
@@ -30,8 +30,8 @@ final class PanelRenderer {
                 BlockPos at = Plateau.door(board.origin(), lane.index(), d);
                 pose.pushPose();
                 pose.translate(at.getX() + 0.5 - camera.x, at.getY() + Plateau.PANEL_Y - camera.y, at.getZ() + Plateau.PANEL_Z - camera.z);
-                // L'écran regarde vers le nord, là où sont les joueurs.
-                pose.mulPose(Axis.YP.rotationDegrees(180));
+                // L'écran regarde vers les joueurs, au nord.
+                pose.mulPose(Axis.YP.rotationDegrees(Plateau.panelYaw(d)));
                 pose.scale(SCALE, -SCALE, SCALE);
                 pose.translate(-W / 2f, -H / 2f, 0);
                 panel(new ClueCanvas(pose, context.consumers()), board, lane, d);

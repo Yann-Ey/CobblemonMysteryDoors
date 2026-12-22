@@ -24,7 +24,7 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 - **OK** : tirage annoncé, menu, flair visible de son seul propriétaire, cadenas posé en visant une porte adverse, porte fermée refusée, chrono de 10 s puis porte au hasard.
 
 - **OK** : nouveau décor vu de jour, de nuit, portes ouvertes et manche dorée (un vrai jeu). Le cadenas n'a pas été revu dans ce décor.
-- **OK** : chapiteau fermé vu dans un vrai jeu, de jour et de nuit (sans shader).
+- **OK** : salles rondes vues dans un vrai jeu : portes fermées, écran de choix, portes ouvertes (sans shader). Pas revus dans ce décor : cadenas, manche dorée.
 
 ## À voir en jeu (NON TESTÉ)
 - P1. Stade réel (fichier absent du cloud).
