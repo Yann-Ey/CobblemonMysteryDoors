@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "Portes mystère",
   "description": "À chaque manche, trois portes et un seul indice par porte : choisis ton équipe à l'aveugle, puis combat final au stade.",
+  "icon": "assets/cobblemonmysterydoors/icon.png",
   "authors": ["Yann-Ey"],
   "contact": {"sources": "https://github.com/Yann-Ey/CobblemonMysteryDoors"},
   "license": "All-Rights-Reserved",
