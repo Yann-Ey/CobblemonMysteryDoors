@@ -1,0 +1,714 @@
+package io.github.yanney.cobblemonmysterydoors.game;
+
+import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.cobblemon.mod.common.pokemon.Species;
+import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
+import io.github.yanney.cobblemonmysterydoors.clue.Clue;
+import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
+import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
+import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
+import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
+import io.github.yanney.cobblemonmysterydoors.network.DoorsNetworking;
+import io.github.yanney.cobblemonmysterydoors.network.OpenDoorPayload;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Random;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Une partie : construction du plateau, manches (réflexion, échange, ouverture, résultat), préparation, stade.
+ * À un seul joueur, la partie s'arrête après la préparation : c'est le mode d'essai.
+ */
+public final class GameManager {
+    public enum Phase { NONE, BUILD, INTRO, THINK, SWAP, OPEN, RESULT, PREP, STADIUM }
+
+    private static final int INTRO_TICKS = 120;
+    /** Une porte s'ouvre toutes les 2,5 s : les deux refusées, puis la choisie. */
+    private static final int OPEN_INTERVAL = 50;
+    private static final int STEP_TICKS = 5;
+    /** Résultat plus court quand plus personne ne peut utiliser de seconde chance. */
+    private static final int SHORT_RESULT_TICKS = 100;
+
+    /** D'où vient un joueur, pour l'y ramener. */
+    private record Origin(ResourceKey<Level> level, Vec3 at, GameType mode) {}
+
+    private static MinecraftServer server;
+    private static Phase phase = Phase.NONE;
+    private static int left, total;
+    private static int round;
+    private static List<Clue> clues = List.of();
+    private static final List<Lane> LANES = new ArrayList<>();
+    private static final Set<Species> USED = new HashSet<>();
+    private static final Map<UUID, Origin> ORIGINS = new HashMap<>();
+    private static Random random = new Random();
+    private static Long forcedSeed;
+    private static ServerBossEvent bar;
+    private static UUID lastWinner;
+    private static boolean lastFinished;
+
+    private GameManager() {}
+
+    // ---------------------------------------------------------------- état
+
+    public static Phase phase() {
+        return phase;
+    }
+
+    public static boolean running() {
+        return phase != Phase.NONE;
+    }
+
+    public static int round() {
+        return round;
+    }
+
+    public static int secondsLeft() {
+        return Math.max(0, left / 20);
+    }
+
+    public static List<Lane> lanes() {
+        return List.copyOf(LANES);
+    }
+
+    /** Vainqueur de la dernière partie finie, null si elle s'est jouée seul. */
+    public static UUID lastWinner() {
+        return lastWinner;
+    }
+
+    public static boolean lastFinished() {
+        return lastFinished;
+    }
+
+    public static Lane lane(ServerPlayer p) {
+        for (Lane l : LANES) if (l.player.equals(p.getUUID())) return l;
+        return null;
+    }
+
+    public static boolean playing(ServerPlayer p) {
+        return running() && lane(p) != null;
+    }
+
+    static ServerPlayer online(int lane) {
+        return lane < LANES.size() ? server.getPlayerList().getPlayer(LANES.get(lane).player) : null;
+    }
+
+    private static ServerLevel level() {
+        return server.overworld();
+    }
+
+    private static DoorsConfig.DoorSettings cfg() {
+        return DoorsConfig.get().doors;
+    }
+
+    private static boolean golden() {
+        return cfg().goldenDoor && round == clues.size() - 1;
+    }
+
+    /** La prochaine partie utilisera cette graine (indices et Pokémon identiques). */
+    public static void forceSeed(Long seed) {
+        forcedSeed = seed;
+    }
+
+    // ---------------------------------------------------------------- début
+
+    /** Lance une partie avec un ou deux joueurs. */
+    public static boolean start(MinecraftServer srv, List<ServerPlayer> players) {
+        stop(srv);
+        if (players.isEmpty() || players.size() > Plateau.LANES) return false;
+        server = srv;
+        long seed = forcedSeed != null ? forcedSeed : new Random().nextLong();
+        random = new Random(seed);
+        USED.clear();
+        lastWinner = null;
+        lastFinished = false;
+        round = -1;
+        clues = SpeciesPool.drawClues(cfg().rounds, cfg().goldenDoor, players.size(), random);
+        for (ServerPlayer p : players) {
+            LANES.add(new Lane(LANES.size(), p.getUUID(), p.getGameProfile().getName()));
+            ORIGINS.put(p.getUUID(), new Origin(p.level().dimension(), p.position(), p.gameMode.getGameModeForPlayer()));
+            Parties.stopBattle(p);
+            Parties.storeAway(p);
+        }
+        bar = new ServerBossEvent(Component.empty(), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+        for (ServerPlayer p : srv.getPlayerList().getPlayers()) bar.addPlayer(p);
+        Plateau.startBuilding(level());
+        enter(Phase.BUILD, 0);
+        CobblemonMysteryDoors.LOGGER.info("Partie lancée : graine {}, indices {}", seed, clues);
+        warnIfArenaMissing();
+        return true;
+    }
+
+    private static void warnIfArenaMissing() {
+        if (LANES.size() < 2 || !ArenaStructure.missing(server) || DoorsConfig.get().game.arenaSet) return;
+        Component msg = Say.t("arena.missing", ArenaStructure.file().getParent().toAbsolutePath().normalize().toString())
+                .copy().withStyle(ChatFormatting.RED);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) if (p.hasPermissions(2)) p.sendSystemMessage(msg);
+    }
+
+    private static void enter(Phase next, int ticks) {
+        phase = next;
+        left = total = ticks;
+        updateBar();
+        sendBoards();
+    }
+
+    /** Met un joueur à sa place sur le plateau. */
+    private static void seat(ServerPlayer p, Lane lane) {
+        Vec3 at = Plateau.stand(lane.index);
+        p.stopRiding();
+        p.teleportTo(level(), at.x, at.y, at.z, 0f, -4f);
+        p.setGameMode(GameType.ADVENTURE);
+        p.getFoodData().eat(20, 1f);
+        p.setHealth(p.getMaxHealth());
+        tools(p, lane);
+    }
+
+    private static void tools(ServerPlayer p, Lane lane) {
+        Set<Tool> tools = EnumSet.noneOf(Tool.class);
+        if (phase == Phase.PREP) {
+            if (!lane.ready) tools.add(Tool.READY);
+        } else if (phase != Phase.STADIUM) {
+            tools.add(Tool.KEY);
+            tools.addAll(lane.jokers);
+            // Pas d'échange possible quand on joue seul.
+            if (LANES.size() < 2) tools.remove(Tool.SWAP);
+        }
+        Tool.give(p, tools);
+    }
+
+    private static void refreshTools() {
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            if (p != null) tools(p, l);
+        }
+    }
+
+    // ---------------------------------------------------------------- déroulement
+
+    public static void tick(MinecraftServer srv) {
+        if (phase == Phase.NONE) return;
+        if (phase == Phase.BUILD) {
+            Plateau.tickBuilding(level());
+            if (!Plateau.building()) intro();
+            return;
+        }
+        if (phase == Phase.STADIUM) {
+            FinalBattle.tick(srv);
+            return;
+        }
+        if (phase == Phase.OPEN) tickOpening(total - left);
+        if (phase == Phase.THINK && left <= 100 && left % 20 == 0) Say.soundAll(srv, SoundEvents.NOTE_BLOCK_HAT, 1.5f);
+        if (left % 20 == 0) updateBar();
+        if (left-- > 0) return;
+        switch (phase) {
+            case INTRO -> newRound();
+            case THINK -> endThinking();
+            case SWAP -> endSwap();
+            case OPEN -> result();
+            case RESULT -> endRound();
+            case PREP -> endPreparation();
+            default -> {}
+        }
+    }
+
+    /** Passe tout de suite à l'étape suivante. */
+    public static boolean skip() {
+        if (phase == Phase.NONE || phase == Phase.BUILD || phase == Phase.OPEN || phase == Phase.STADIUM) return false;
+        left = 0;
+        return true;
+    }
+
+    private static void intro() {
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            if (p != null) seat(p, l);
+        }
+        Say.titleAll(server, Say.t("game.title").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD),
+                Say.t("game.subtitle", clues.size()));
+        Say.soundAll(server, SoundEvents.RAID_HORN, 1.3f);
+        Say.chat(server, Say.t("game.rules").copy().withStyle(ChatFormatting.YELLOW));
+        if (cfg().bet) Say.chat(server, Say.t("game.rules_bet").copy().withStyle(ChatFormatting.AQUA));
+        enter(Phase.INTRO, INTRO_TICKS);
+    }
+
+    private static void newRound() {
+        round++;
+        deal(clues.get(round));
+    }
+
+    private static void deal(Clue wanted) {
+        boolean golden = golden();
+        Clue clue = SpeciesPool.playable(round, golden, wanted, USED, LANES.size()) ? wanted : Clue.SHADOW;
+        for (Lane l : LANES) {
+            l.newRound();
+            List<Integer> tiers = new ArrayList<>(List.of(SpeciesPool.GEM, SpeciesPool.DECENT, SpeciesPool.TRAP));
+            Collections.shuffle(tiers, random);
+            for (int d = 0; d < Plateau.DOORS; d++) {
+                Species s = SpeciesPool.draw(round, golden, tiers.get(d), clue, USED, random);
+                l.doors[d] = new Lane.Door(s, tiers.get(d), ClueData.view(clue, s));
+            }
+        }
+        Plateau.close(level(), golden);
+        Say.titleAll(server, Say.t(golden ? "round.golden" : "round.title", round + 1, clues.size()).copy()
+                        .withStyle(golden ? ChatFormatting.GOLD : ChatFormatting.RED, ChatFormatting.BOLD),
+                Say.t("round.clue", clue.title()));
+        Say.soundAll(server, golden ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP, 1f);
+        enter(Phase.THINK, cfg().thinkSeconds * 20);
+        refreshTools();
+    }
+
+    /** Rejoue la manche en cours avec cet indice (essais en jeu). */
+    public static boolean redeal(Clue clue) {
+        if (round < 0 || phase == Phase.PREP || phase == Phase.STADIUM || phase == Phase.NONE) return false;
+        deal(clue);
+        return true;
+    }
+
+    private static void endThinking() {
+        for (Lane l : LANES) {
+            if (l.pick >= 0) continue;
+            l.pick = random.nextInt(Plateau.DOORS);
+            Say.chat(server, Say.t("pick.too_late", l.name).copy().withStyle(ChatFormatting.GRAY));
+        }
+        boolean canSwap = LANES.size() == 2 && LANES.stream().anyMatch(l -> l.jokers.contains(Tool.SWAP));
+        if (!canSwap || cfg().swapSeconds == 0) {
+            open();
+            return;
+        }
+        Say.titleAll(server, Say.t("swap.title").copy().withStyle(ChatFormatting.LIGHT_PURPLE), Say.t("swap.subtitle"));
+        Say.soundAll(server, SoundEvents.NOTE_BLOCK_BELL, 0.8f);
+        enter(Phase.SWAP, cfg().swapSeconds * 20);
+    }
+
+    private static void endSwap() {
+        Lane a = LANES.get(0), b = LANES.get(1);
+        if (a.wantsSwap && b.wantsSwap) {
+            Say.chat(server, Say.t("swap.cancelled").copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+        } else if (a.wantsSwap || b.wantsSwap) {
+            Lane.Door kept = a.doors[a.pick];
+            a.doors[a.pick] = b.doors[b.pick];
+            b.doors[b.pick] = kept;
+            Say.titleAll(server, Say.t("swap.done").copy().withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
+                    Say.t("swap.by", (a.wantsSwap ? a : b).name));
+            Say.soundAll(server, SoundEvents.ENDERMAN_TELEPORT, 1f);
+            open();
+            return;
+        }
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) Say.clearTitle(p);
+        open();
+    }
+
+    private static void open() {
+        for (Lane l : LANES) {
+            for (Lane.Door d : l.doors) {
+                d.pokemon = Rewards.create(d.species, d.bonus);
+            }
+        }
+        enter(Phase.OPEN, OPEN_INTERVAL * Plateau.DOORS);
+    }
+
+    /** Porte ouverte à cette étape : les refusées de gauche à droite, puis la choisie. */
+    private static int opening(Lane l, int stage) {
+        if (stage == Plateau.DOORS - 1) return l.pick;
+        for (int d = 0, seen = 0; d < Plateau.DOORS; d++) {
+            if (d != l.pick && seen++ == stage) return d;
+        }
+        throw new IllegalStateException();
+    }
+
+    private static void tickOpening(int elapsed) {
+        int stage = elapsed / OPEN_INTERVAL, t = elapsed % OPEN_INTERVAL;
+        if (stage >= Plateau.DOORS) return;
+        for (Lane l : LANES) {
+            int d = opening(l, stage);
+            Lane.Door door = l.doors[d];
+            if (t == 0) Plateau.show(level(), l.index, d, door.pokemon);
+            if (t % STEP_TICKS == 0 && t / STEP_TICKS < Plateau.OPEN_STEPS) Plateau.openStep(level(), l.index, d, t / STEP_TICKS);
+            if (t == STEP_TICKS * Plateau.OPEN_STEPS) {
+                door.open = true;
+                Plateau.cry(level(), l.index, d);
+                if (stage == Plateau.DOORS - 1) reveal(l, door);
+            }
+        }
+        if (t == STEP_TICKS * Plateau.OPEN_STEPS) sendBoards();
+    }
+
+    private static void reveal(Lane l, Lane.Door door) {
+        ServerPlayer p = online(l.index);
+        MutableComponent name = Component.literal(FrenchNames.of(door.species));
+        ChatFormatting color = door.tier == SpeciesPool.GEM ? ChatFormatting.GREEN
+                : door.tier == SpeciesPool.DECENT ? ChatFormatting.YELLOW : ChatFormatting.RED;
+        Say.chat(server, Say.t(door.bonus ? "open.chat_bonus" : "open.chat", l.name, name.copy().withStyle(color)));
+        if (p == null) return;
+        // Au-dessus de la barre d'objets : un titre cacherait le Pokémon.
+        p.displayClientMessage(name.withStyle(color, ChatFormatting.BOLD).append(" · ").append(
+                Say.t(door.bonus ? "open.bonus" : door.tier == SpeciesPool.GEM ? "open.gem"
+                        : door.tier == SpeciesPool.DECENT ? "open.decent" : "open.trap")), true);
+        Say.sound(p, door.bonus || door.tier == SpeciesPool.GEM ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE
+                : door.tier == SpeciesPool.DECENT ? SoundEvents.PLAYER_LEVELUP : SoundEvents.VILLAGER_NO, 1f);
+    }
+
+    private static void result() {
+        boolean chance = false;
+        for (Lane l : LANES) {
+            if (!l.jokers.contains(Tool.SECOND_CHANCE)) continue;
+            chance = true;
+            ServerPlayer p = online(l.index);
+            if (p != null) p.sendSystemMessage(Say.t("chance.offer").copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+        }
+        enter(Phase.RESULT, chance ? cfg().resultSeconds * 20 : Math.min(SHORT_RESULT_TICKS, cfg().resultSeconds * 20));
+    }
+
+    private static void endRound() {
+        for (Lane l : LANES) {
+            Lane.Door chosen = l.doors[l.pick];
+            l.team.add(chosen.pokemon);
+            Species best = null;
+            for (Lane.Door d : l.doors) if (best == null || SpeciesPool.total(d.species) > SpeciesPool.total(best)) best = d.species;
+            if (best != chosen.species) l.missed.add(best);
+            deliver(l);
+        }
+        if (round + 1 < clues.size()) newRound();
+        else prepare();
+    }
+
+    /** Remet au joueur les Pokémon gagnés qu'il n'a pas encore (il a pu être déconnecté à l'ouverture). */
+    private static void deliver(Lane l) {
+        ServerPlayer p = online(l.index);
+        if (p == null) return;
+        for (Pokemon pk : l.team) if (!Parties.has(p, pk)) Parties.of(p).add(pk);
+    }
+
+    // ---------------------------------------------------------------- actions des joueurs
+
+    /** Le joueur utilise un outil du jeu (clic droit). */
+    static void useTool(ServerPlayer p, Tool tool) {
+        Lane l = lane(p);
+        if (!running() || l == null) return;
+        int door = Plateau.aimed(p, l.index);
+        switch (tool) {
+            case KEY -> clickDoor(p);
+            case SECOND_CLUE -> {
+                if (door < 0) p.displayClientMessage(Say.t("tool.aim"), true);
+                else useSecondClue(p, door);
+            }
+            case SWAP -> useSwap(p);
+            case SECOND_CHANCE -> {
+                if (door < 0) p.displayClientMessage(Say.t("tool.aim"), true);
+                else useSecondChance(p, door);
+            }
+            case READY -> ready(p);
+        }
+    }
+
+    /** Ouvre l'écran de choix de la porte regardée. */
+    static boolean clickDoor(ServerPlayer p) {
+        Lane l = lane(p);
+        if (phase != Phase.THINK || l == null || l.pick >= 0) return false;
+        int door = Plateau.aimed(p, l.index);
+        if (door < 0) return false;
+        DoorsNetworking.send(p, new OpenDoorPayload(door));
+        return true;
+    }
+
+    /** Choix définitif d'une porte, avec un nom deviné (vide = pas de pari). */
+    public static boolean pick(ServerPlayer p, int door, String guess) {
+        Lane l = lane(p);
+        if (phase != Phase.THINK || l == null || l.pick >= 0 || door < 0 || door >= Plateau.DOORS) return false;
+        l.pick = door;
+        l.doors[door].bonus = cfg().bet && FrenchNames.matches(l.doors[door].species, guess);
+        // Compté ici : après un échange forcé, le Pokémon deviné part chez l'adversaire, pas le mérite.
+        if (l.doors[door].bonus) l.goodGuesses++;
+        Say.chat(server, Say.t(guess.isBlank() || !cfg().bet ? "pick.done" : "pick.done_bet", l.name).copy().withStyle(ChatFormatting.AQUA));
+        Say.soundAll(server, SoundEvents.UI_BUTTON_CLICK.value(), 0.8f);
+        if (LANES.stream().allMatch(x -> x.pick >= 0)) left = 0;
+        sendBoards();
+        return true;
+    }
+
+    public static boolean useSecondClue(ServerPlayer p, int door) {
+        Lane l = lane(p);
+        if (phase != Phase.THINK || l == null || l.pick >= 0 || door < 0 || door >= Plateau.DOORS
+                || !l.jokers.contains(Tool.SECOND_CLUE)) return refuse(p, Tool.SECOND_CLUE);
+        Lane.Door d = l.doors[door];
+        List<Clue> others = new ArrayList<>();
+        for (Clue c : Clue.values()) if (c != d.clue.type() && c.enabled() && ClueData.available(c, d.species)) others.add(c);
+        if (others.isEmpty()) others.add(d.clue.type() == Clue.SHADOW ? Clue.DEX : Clue.SHADOW);
+        Clue extra = others.get(random.nextInt(others.size()));
+        if (!ClueData.available(extra, d.species)) return refuse(p, Tool.SECOND_CLUE);
+        d.extra = ClueData.view(extra, d.species);
+        spend(p, l, Tool.SECOND_CLUE);
+        sendBoards();
+        return true;
+    }
+
+    public static boolean useSwap(ServerPlayer p) {
+        Lane l = lane(p);
+        if (phase != Phase.SWAP || l == null || !l.jokers.contains(Tool.SWAP)) return refuse(p, Tool.SWAP);
+        l.wantsSwap = true;
+        spend(p, l, Tool.SWAP);
+        return true;
+    }
+
+    /** Remplace le Pokémon choisi par celui d'une autre porte ouverte. */
+    public static boolean useSecondChance(ServerPlayer p, int door) {
+        Lane l = lane(p);
+        if (phase != Phase.RESULT || l == null || door < 0 || door >= Plateau.DOORS || door == l.pick
+                || !l.jokers.contains(Tool.SECOND_CHANCE)) return refuse(p, Tool.SECOND_CHANCE);
+        l.pick = door;
+        spend(p, l, Tool.SECOND_CHANCE);
+        Plateau.cry(level(), l.index, door);
+        Say.chat(server, Say.t("chance.done", l.name, FrenchNames.of(l.doors[door].species)).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+        sendBoards();
+        return true;
+    }
+
+    private static boolean refuse(ServerPlayer p, Tool tool) {
+        p.displayClientMessage(Say.t("tool." + tool.id() + ".when").copy().withStyle(ChatFormatting.RED), true);
+        return false;
+    }
+
+    private static void spend(ServerPlayer p, Lane l, Tool joker) {
+        l.jokers.remove(joker);
+        tools(p, l);
+        Say.chat(server, Say.t("tool.used", l.name, joker.title()).copy().withStyle(ChatFormatting.LIGHT_PURPLE));
+        Say.soundAll(server, SoundEvents.ILLUSIONER_CAST_SPELL, 1.2f);
+    }
+
+    public static boolean ready(ServerPlayer p) {
+        Lane l = lane(p);
+        if (phase != Phase.PREP || l == null || l.ready) return false;
+        l.ready = true;
+        tools(p, l);
+        Say.chat(server, Say.t("prep.ready", l.name).copy().withStyle(ChatFormatting.GREEN));
+        if (LANES.stream().allMatch(x -> x.ready)) left = Math.min(left, 0);
+        return true;
+    }
+
+    // ---------------------------------------------------------------- préparation et stade
+
+    private static void prepare() {
+        enter(Phase.PREP, DoorsConfig.get().game.prepSeconds * 20);
+        refreshTools();
+        Say.titleAll(server, Say.t("prep.title").copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Say.t("prep.subtitle"));
+        Say.chat(server, Say.t("prep.help").copy().withStyle(ChatFormatting.YELLOW));
+        Say.soundAll(server, SoundEvents.PLAYER_LEVELUP, 0.8f);
+        if (DoorsConfig.get().game.giveItems) {
+            for (Lane l : LANES) {
+                ServerPlayer p = online(l.index);
+                if (p != null) giveItems(p);
+            }
+        }
+        if (LANES.size() == 2) ArenaStructure.start(server);
+    }
+
+    private static void giveItems(ServerPlayer p) {
+        for (String name : DoorsConfig.get().game.prepItems) {
+            ResourceLocation id = ResourceLocation.tryParse(name);
+            if (id != null) BuiltInRegistries.ITEM.getOptional(id).ifPresent(i -> p.getInventory().placeItemBackInInventory(new ItemStack(i)));
+        }
+    }
+
+    private static void endPreparation() {
+        if (LANES.size() < 2) {
+            finish(null);
+            return;
+        }
+        // Un joueur déconnecté : on l'attend, le combat ne peut pas se faire sans lui.
+        if (online(0) == null || online(1) == null) {
+            left = 20;
+            return;
+        }
+        ArenaStructure.finishNow();
+        DoorsConfig.GameSettings cfg = DoorsConfig.get().game;
+        ServerLevel level = level();
+        Vec3 center = Vec3.atBottomCenterOf(Plateau.origin().above()).add(0, 0, -5);
+        if (ArenaStructure.preparedLevel() != null) {
+            level = ArenaStructure.preparedLevel();
+            center = ArenaStructure.preparedSpawn();
+        } else if (cfg.arenaSet) {
+            ResourceLocation dim = ResourceLocation.tryParse(cfg.arenaDimension);
+            ServerLevel manual = dim == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, dim));
+            if (manual != null) {
+                level = manual;
+                center = new Vec3(cfg.arenaX, cfg.arenaY, cfg.arenaZ);
+            }
+        }
+        ArenaStructure.reset();
+        enter(Phase.STADIUM, 0);
+        refreshTools();
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            deliver(l);
+            Parties.stopBattle(p);
+            float yaw = l.index == 0 ? -90f : 90f;
+            p.stopRiding();
+            p.teleportTo(level, center.x + (l.index == 0 ? -4 : 4), center.y, center.z, yaw, 0f);
+            p.setYHeadRot(yaw);
+        }
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p.isSpectator() && lane(p) == null) p.teleportTo(level, center.x, center.y + 4, center.z, p.getYRot(), p.getXRot());
+        }
+        Plateau.clearDisplays(level());
+        Say.titleAll(server, Say.t("arena.title").copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD), Say.t("arena.subtitle"));
+        Say.soundAll(server, SoundEvents.RAID_HORN, 1f);
+        FinalBattle.begin();
+    }
+
+    // ---------------------------------------------------------------- fin
+
+    /** Fin de partie normale ; null quand on jouait seul. */
+    static void finish(UUID winner) {
+        lastWinner = winner;
+        lastFinished = true;
+        if (winner != null) {
+            String name = "?";
+            for (Lane l : LANES) if (l.player.equals(winner)) name = l.name;
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                boolean lost = lane(p) != null && !p.getUUID().equals(winner);
+                Say.title(p, Say.t(lost ? "end.defeat" : "end.victory").copy()
+                                .withStyle(lost ? ChatFormatting.DARK_RED : ChatFormatting.GOLD, ChatFormatting.BOLD),
+                        Say.t("end.winner", name), 10, 120, 30);
+                Say.sound(p, lost ? SoundEvents.WITHER_DEATH : SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f);
+            }
+            Say.chat(server, Say.t("end.winner", name).copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+        } else {
+            Say.titleAll(server, Say.t("end.solo").copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Component.empty());
+        }
+        if (DoorsConfig.get().game.endRecap) recap();
+        stop(server);
+    }
+
+    private static void recap() {
+        for (Lane l : LANES) {
+            Say.chat(server, Say.t("recap.player", l.name, l.goodGuesses).copy().withStyle(ChatFormatting.YELLOW));
+            Say.chat(server, Say.t("recap.team", names(l.team.stream().map(Pokemon::getSpecies).toList())));
+            Say.chat(server, l.missed.isEmpty() ? Say.t("recap.perfect") : Say.t("recap.missed", names(l.missed)));
+        }
+    }
+
+    private static Component names(List<Species> list) {
+        MutableComponent out = Component.empty();
+        List<Species> sorted = new ArrayList<>(list);
+        sorted.sort(Comparator.comparingInt(SpeciesPool::total).reversed());
+        for (int i = 0; i < sorted.size(); i++) out.append(i == 0 ? "" : ", ").append(FrenchNames.of(sorted.get(i)));
+        return out.withStyle(ChatFormatting.WHITE);
+    }
+
+    /** Arrête tout sans annonce et rend aux joueurs leur mode de jeu (et leur place, s'ils étaient sur le plateau). */
+    public static void stop(MinecraftServer srv) {
+        if (phase == Phase.NONE) return;
+        boolean onPlateau = phase != Phase.STADIUM && phase != Phase.BUILD;
+        phase = Phase.NONE;
+        Plateau.stopBuilding();
+        Plateau.clearDisplays(level());
+        FinalBattle.reset();
+        if (bar != null) bar.removeAllPlayers();
+        bar = null;
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            // Un joueur absent est remis en place à son retour (voir join).
+            if (p != null) restore(p, onPlateau);
+        }
+        LANES.clear();
+        for (ServerPlayer p : srv.getPlayerList().getPlayers()) DoorsNetworking.send(p, BoardPayload.empty());
+    }
+
+    private static void restore(ServerPlayer p, boolean goBack) {
+        Tool.give(p, EnumSet.noneOf(Tool.class));
+        Origin o = ORIGINS.remove(p.getUUID());
+        if (o == null) return;
+        p.setGameMode(o.mode);
+        ServerLevel level = p.getServer().getLevel(o.level);
+        if (goBack && level != null) {
+            p.stopRiding();
+            p.teleportTo(level, o.at.x, o.at.y, o.at.z, p.getYRot(), 0f);
+        }
+    }
+
+    // ---------------------------------------------------------------- connexions et affichage
+
+    static void join(ServerPlayer p) {
+        if (!running()) {
+            restore(p, true);
+            return;
+        }
+        bar.addPlayer(p);
+        Lane l = lane(p);
+        if (l != null && phase != Phase.BUILD && phase != Phase.STADIUM) {
+            seat(p, l);
+            deliver(l);
+        } else if (l == null && ORIGINS.containsKey(p.getUUID())) {
+            restore(p, true);
+        }
+        DoorsNetworking.send(p, board(p));
+    }
+
+    private static void updateBar() {
+        if (bar == null) return;
+        String time = String.format("%d:%02d", secondsLeft() / 60, secondsLeft() % 60);
+        bar.setName(switch (phase) {
+            case BUILD -> Say.t("bar.build");
+            case INTRO -> Say.t("bar.intro");
+            case THINK -> Say.t("bar.think", round + 1, clues.size(), LANES.get(0).doors[0].clue.type().title(), time);
+            case SWAP -> Say.t("bar.swap", time);
+            case OPEN -> Say.t("bar.open");
+            case RESULT -> Say.t("bar.result", time);
+            case PREP -> Say.t("bar.prep", time);
+            default -> Say.t("bar.stadium");
+        });
+        bar.setColor(golden() && phase != Phase.PREP ? BossEvent.BossBarColor.YELLOW
+                : phase == Phase.SWAP ? BossEvent.BossBarColor.PURPLE : BossEvent.BossBarColor.RED);
+        bar.setProgress(total == 0 ? 1f : Math.max(0f, Math.min(1f, left / (float) total)));
+    }
+
+    private static void sendBoards() {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) DoorsNetworking.send(p, board(p));
+    }
+
+    /** Ce que ce joueur a le droit de voir : le choix adverse et les deuxièmes indices restent secrets. */
+    public static BoardPayload board(ServerPlayer p) {
+        if (round < 0 || phase.ordinal() < Phase.THINK.ordinal() || phase.ordinal() > Phase.RESULT.ordinal()) return BoardPayload.empty();
+        Lane mine = lane(p);
+        List<BoardPayload.LaneView> lanes = new ArrayList<>();
+        for (Lane l : LANES) {
+            List<BoardPayload.DoorView> doors = new ArrayList<>();
+            for (int d = 0; d < Plateau.DOORS; d++) {
+                Lane.Door door = l.doors[d];
+                boolean chosen = l.pick == d && (l == mine || phase != Phase.THINK);
+                doors.add(new BoardPayload.DoorView(door.clue, Optional.ofNullable(l == mine ? door.extra : null), door.open, chosen,
+                        door.open ? Component.literal((door.bonus ? "★ " : "") + FrenchNames.of(door.species)) : Component.empty()));
+            }
+            lanes.add(new BoardPayload.LaneView(l.index, doors));
+        }
+        boolean picking = phase == Phase.THINK && mine != null && mine.pick < 0;
+        return new BoardPayload(round, Plateau.origin(), mine == null ? -1 : mine.index, phase == Phase.THINK, picking, cfg().bet,
+                mine != null && mine.jokers.contains(Tool.SECOND_CLUE), Math.max(0, left), total, lanes);
+    }
+}

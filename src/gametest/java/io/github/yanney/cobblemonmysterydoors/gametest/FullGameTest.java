@@ -1,0 +1,223 @@
+package io.github.yanney.cobblemonmysterydoors.gametest;
+
+import com.cobblemon.mod.common.api.battles.model.PokemonBattle;
+import com.cobblemon.mod.common.api.battles.model.actor.BattleActor;
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
+import com.cobblemon.mod.common.api.pokemon.stats.Stats;
+import com.cobblemon.mod.common.battles.BattleRegistry;
+import com.cobblemon.mod.common.battles.ShowdownActionRequest;
+import com.cobblemon.mod.common.battles.ai.RandomBattleAI;
+import com.cobblemon.mod.common.pokemon.Pokemon;
+import com.cobblemon.mod.common.pokemon.Species;
+import com.mojang.authlib.GameProfile;
+import io.github.yanney.cobblemonmysterydoors.clue.Clue;
+import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
+import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
+import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
+import io.github.yanney.cobblemonmysterydoors.game.GameManager;
+import io.github.yanney.cobblemonmysterydoors.game.GameManager.Phase;
+import io.github.yanney.cobblemonmysterydoors.game.Lane;
+import io.github.yanney.cobblemonmysterydoors.game.Parties;
+import io.github.yanney.cobblemonmysterydoors.game.Plateau;
+import io.github.yanney.cobblemonmysterydoors.game.SpeciesPool;
+import io.github.yanney.cobblemonmysterydoors.game.Tool;
+import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
+import io.netty.channel.embedded.EmbeddedChannel;
+import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ClientInformation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/** Des parties entières avec des joueurs simulés, qui jouent le combat final au hasard jusqu'au bout. */
+public class FullGameTest implements FabricGameTest {
+    private static final int MAX_TICKS = 300000;
+
+    /** Six manches à deux, avec les trois jokers et un nom deviné, puis le combat final. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "duel", timeoutTicks = MAX_TICKS)
+    public void sixDoorsThenTheFinalBattle(GameTestHelper helper) {
+        setup();
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer red = join(helper, "Rouge"), blue = join(helper, "Bleu");
+        Parties.of(red).add(PokemonSpecies.getByName("magikarp").create(5));
+        Vec3 home = red.position();
+        helper.assertTrue(GameManager.start(server, List.of(red, blue)), "la partie doit démarrer");
+        helper.assertTrue(Parties.list(red).isEmpty(), "l'ancienne équipe va au PC");
+        int[] seenRound = {-1};
+        boolean[] swapped = new boolean[1], chance = new boolean[1];
+        Species[] expected = new Species[2];
+        Set<Species> all = new HashSet<>();
+        helper.onEachTick(() -> {
+            for (ServerPlayer p : List.of(red, blue)) {
+                p.serverLevel().getChunkSource().move(p);
+                playRandomly(p);
+            }
+            Lane r = GameManager.lane(red), b = GameManager.lane(blue);
+            if (GameManager.phase() == Phase.THINK && GameManager.round() > seenRound[0]) {
+                int round = seenRound[0] = GameManager.round();
+                for (Lane l : GameManager.lanes()) {
+                    int tiers = 0;
+                    for (Lane.Door d : l.doors) {
+                        helper.assertTrue(all.add(d.species), "Pokémon déjà vu : " + d.species.getName());
+                        helper.assertTrue(d.clue.type() == r.doors[0].clue.type(), "même type d'indice partout");
+                        helper.assertTrue(ClueData.available(d.clue.type(), d.species), "indice introuvable pour " + d.species.getName());
+                        helper.assertTrue(SpeciesPool.rare(d.species) == (round == 5 && d.tier == SpeciesPool.GEM), "légendaire hors porte dorée");
+                        tiers |= 1 << d.tier;
+                    }
+                    helper.assertTrue(tiers == 7, "une pépite, un correct et un piège");
+                }
+                helper.assertFalse(GameManager.useSwap(red), "pas d'échange pendant la réflexion");
+                helper.assertFalse(GameManager.useSecondChance(red, 0), "pas de seconde chance avant l'ouverture");
+                if (round == 0) {
+                    helper.assertTrue(GameManager.useSecondClue(red, 1), "deuxième indice");
+                    helper.assertFalse(GameManager.useSecondClue(red, 2), "un seul deuxième indice par partie");
+                    helper.assertTrue(door(red, 0, 1).extra().isPresent(), "le joueur voit son deuxième indice");
+                    helper.assertTrue(door(blue, 0, 1).extra().isEmpty(), "l'adversaire ne le voit pas");
+                }
+                helper.assertTrue(GameManager.pick(red, 1, round == 0 ? FrenchNames.of(r.doors[1].species) : "Magicarpe"), "choix rouge");
+                helper.assertFalse(GameManager.pick(red, 2, ""), "le choix est définitif");
+                helper.assertFalse(door(blue, 0, 1).chosen(), "le choix adverse reste secret");
+                helper.assertTrue(door(blue, 0, 1).label().getString().isEmpty(), "le nom reste secret");
+                expected[0] = r.doors[1].species;
+                expected[1] = b.doors[0].species;
+                helper.assertTrue(GameManager.pick(blue, 0, ""), "choix bleu");
+            }
+            if (GameManager.phase() == Phase.SWAP && GameManager.round() == 1 && !swapped[0]) {
+                swapped[0] = GameManager.useSwap(blue);
+                Species kept = expected[0];
+                expected[0] = expected[1];
+                expected[1] = kept;
+            }
+            if (GameManager.phase() == Phase.RESULT && GameManager.round() == 2 && !chance[0]) {
+                helper.assertFalse(GameManager.useSecondChance(red, 1), "pas la même porte");
+                chance[0] = GameManager.useSecondChance(red, 2);
+                expected[0] = r.doors[2].species;
+            }
+            if (GameManager.phase() == Phase.RESULT) {
+                helper.assertTrue(Plateau.displays(server.overworld()).size() == 6, "six Pokémon visibles");
+                helper.assertTrue(r.doors[r.pick()].species == expected[0] && b.doors[b.pick()].species == expected[1],
+                        "manche " + GameManager.round() + " : mauvais Pokémon");
+            }
+            if (GameManager.phase() == Phase.PREP) {
+                List<Pokemon> team = Parties.list(red);
+                helper.assertTrue(team.size() == 6 && Parties.list(blue).size() == 6, "six Pokémon chacun");
+                helper.assertTrue(team.get(0).getShiny() && team.get(0).getIvs().getOrDefault(Stats.SPEED) == 31, "nom deviné : chromatique");
+                helper.assertFalse(team.get(1).getShiny(), "nom raté : normal");
+                for (Pokemon p : team) {
+                    helper.assertTrue(p.getLevel() == 50 && !p.getMoveSet().getMoves().isEmpty(), "Pokémon prêt : " + p.getSpecies().getName());
+                }
+                helper.assertTrue(r.jokers().isEmpty() == false && !b.jokers().contains(Tool.SWAP), "jokers dépensés");
+                GameManager.ready(red);
+                GameManager.ready(blue);
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(swapped[0] && chance[0], "jokers pas encore joués");
+            helper.assertTrue(GameManager.lastFinished() && !GameManager.running(), "la partie doit être finie");
+            helper.assertTrue(red.getUUID().equals(GameManager.lastWinner()) || blue.getUUID().equals(GameManager.lastWinner()), "il faut un vainqueur");
+            helper.assertTrue(red.gameMode.getGameModeForPlayer() == GameType.SURVIVAL, "mode de jeu rendu");
+            for (int i = 0; i < red.getInventory().getContainerSize(); i++) {
+                helper.assertTrue(Tool.of(red.getInventory().getItem(i)) == null, "outils repris");
+            }
+            helper.assertTrue(red.position().distanceTo(home) > 1, "les joueurs restent au stade");
+            leave(server, red, blue);
+        });
+    }
+
+    /** Seul et sans rien toucher : le hasard choisit, un départ en cours de route ne casse rien, puis retour au point de départ. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "solo", timeoutTicks = 6000)
+    public void idleSoloGameStillFinishes(GameTestHelper helper) {
+        setup();
+        DoorsConfig.get().doors.rounds = 2;
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer p = join(helper, "Seul");
+        Vec3 home = p.position();
+        helper.assertTrue(GameManager.start(server, List.of(p)), "la partie doit démarrer");
+        helper.onEachTick(() -> p.serverLevel().getChunkSource().move(p));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(GameManager.lastFinished(), "la partie doit finir seule");
+            helper.assertTrue(Parties.list(p).size() == 2, "deux Pokémon gagnés");
+            helper.assertTrue(p.position().distanceTo(home) < 2, "retour au point de départ");
+            helper.assertTrue(Plateau.displays(server.overworld()).isEmpty(), "plus de Pokémon exposés");
+            leave(server, p);
+        });
+    }
+
+    /** Chaque type d'indice donne quelque chose à montrer pour toutes les espèces annoncées. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "indices")
+    public void everyClueHasContent(GameTestHelper helper) {
+        for (Clue c : Clue.values()) {
+            int count = 0;
+            for (Species s : PokemonSpecies.getImplemented()) {
+                if (!ClueData.available(c, s)) continue;
+                count++;
+                var v = ClueData.view(c, s);
+                helper.assertTrue(!v.species().isEmpty() || !v.keys().isEmpty() || !v.lines().isEmpty(), c + " vide pour " + s.getName());
+                if (c == Clue.DEX) {
+                    helper.assertFalse(FrenchNames.simplify(v.lines().get(0).getString()).isEmpty(), "description vide");
+                }
+            }
+            helper.assertTrue(count >= 40, c + " : seulement " + count + " espèces");
+        }
+        helper.succeed();
+    }
+
+    // ---------------------------------------------------------------- outils
+
+    private static BoardPayload.DoorView door(ServerPlayer viewer, int lane, int door) {
+        return GameManager.board(viewer).lanes().get(lane).doors().get(door);
+    }
+
+    private static void setup() {
+        DoorsConfig cfg = DoorsConfig.get();
+        cfg.doors = new DoorsConfig.DoorSettings();
+        cfg.game = new DoorsConfig.GameSettings();
+        cfg.doors.thinkSeconds = 5;
+        cfg.doors.swapSeconds = 1;
+        cfg.doors.resultSeconds = 3;
+        cfg.game.prepSeconds = 5;
+    }
+
+    private static void leave(MinecraftServer server, ServerPlayer... players) {
+        for (ServerPlayer p : players) server.getPlayerList().remove(p);
+    }
+
+    /** Joue un coup au hasard dès que Cobblemon attend le choix de ce joueur. */
+    private static void playRandomly(ServerPlayer player) {
+        PokemonBattle battle = BattleRegistry.getBattleByParticipatingPlayer(player);
+        if (battle == null || battle.getEnded()) return;
+        BattleActor actor = battle.getActor(player);
+        if (actor == null || !actor.getMustChoose()) return;
+        ShowdownActionRequest request = actor.getRequest();
+        if (request == null || request.getWait()) return;
+        RandomBattleAI ai = new RandomBattleAI();
+        actor.setActionResponses(request.iterate(actor.getActivePokemon(),
+                (active, moves, force) -> ai.choose(active, battle, actor.getSide(), moves, force)));
+    }
+
+    private static ServerPlayer join(GameTestHelper helper, String name) {
+        MinecraftServer server = helper.getLevel().getServer();
+        GameProfile profile = new GameProfile(UUID.randomUUID(), name);
+        ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, ClientInformation.createDefault());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, player, CommonListenerCookie.createInitial(profile, false));
+        Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(2, 1, 2)));
+        player.teleportTo(helper.getLevel(), at.x, at.y, at.z, 0f, 0f);
+        player.setGameMode(GameType.SURVIVAL);
+        player.setInvulnerable(true);
+        return player;
+    }
+}

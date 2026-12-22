@@ -1,0 +1,18 @@
+{
+  "pikachu": ["Sacha", "Bourg Palette, dessin animé"], "squirtle": ["L'Escouade Carapuce", "Dessin animé"],
+  "onix": ["Pierre", "Champion d'Argenta"], "geodude": ["Pierre", "Champion d'Argenta"],
+  "starmie": ["Ondine", "Championne d'Azuria"], "staryu": ["Ondine", "Championne d'Azuria"], "psyduck": ["Ondine", "Dessin animé"], "togepi": ["Ondine", "Dessin animé"],
+  "raichu": ["Major Bob", "Champion de Carmin sur Mer"], "vileplume": ["Erika", "Championne de Céladopole"],
+  "alakazam": ["Morgane", "Championne de Safrania"], "weezing": ["Koga", "Champion de Parmanie"], "arcanine": ["Auguste", "Champion de Cramois'Île"],
+  "rhydon": ["Giovanni", "Chef de la Team Rocket"], "persian": ["Giovanni", "Chef de la Team Rocket, dessin animé"], "meowth": ["Jessie et James", "Team Rocket"], "wobbuffet": ["Jessie", "Team Rocket"], "arbok": ["Jessie", "Team Rocket"], "victreebel": ["James", "Team Rocket"],
+  "gengar": ["Agatha", "Conseil 4 de Kanto"], "lapras": ["Olga", "Conseil 4 de Kanto"], "machamp": ["Aldo", "Conseil 4 de Kanto"],
+  "dragonite": ["Peter", "Maître de la Ligue"], "pidgeot": ["Albert", "Champion de Mauville"], "scyther": ["Hector", "Champion d'Écorcia"],
+  "miltank": ["Blanche", "Championne de Doublonville"], "poliwrath": ["Chuck", "Champion d'Irisia"], "steelix": ["Jasmine", "Championne d'Oliville"], "ampharos": ["Jasmine", "Phare d'Oliville"],
+  "kingdra": ["Sandra", "Championne d'Ébènelle"], "crobat": ["Koga", "Conseil 4 de Johto"], "umbreon": ["Marion", "Conseil 4 de Johto"], "houndoom": ["Marion", "Conseil 4 de Johto"],
+  "slaking": ["Norman", "Champion de Clémenti-Ville"], "nosepass": ["Roxanne", "Championne de Mérouville"], "torkoal": ["Adriane", "Championne de Vermilava"], "altaria": ["Alizée", "Championne de Cimetronelle"],
+  "metagross": ["Pierre Rochard", "Maître de la Ligue de Hoenn"], "milotic": ["Marc", "Maître de la Ligue de Hoenn"], "salamence": ["Aragon", "Conseil 4 de Hoenn"],
+  "lucario": ["Mélina", "Championne de Voilaroc"], "garchomp": ["Cynthia", "Maître de la Ligue de Sinnoh"], "spiritomb": ["Cynthia", "Maître de la Ligue de Sinnoh"], "luxray": ["Tanguy", "Champion de Rivamar"], "weavile": ["Hélio", "Chef de la Team Galaxie"],
+  "hydreigon": ["Ghetis", "Team Plasma"], "zoroark": ["N", "Roi de la Team Plasma"], "volcarona": ["Goyah", "Maître de la Ligue d'Unys"], "haxorus": ["Iris", "Maître de la Ligue d'Unys"], "excadrill": ["Bardane", "Champion de Port Yoneuve"], "zebstrika": ["Inezia", "Championne de Méanville"],
+  "gyarados": ["Lysandre", "Chef de la Team Flare"], "gardevoir": ["Dianthéa", "Maître de la Ligue de Kalos"],
+  "mewtwo": ["Giovanni", "Chef de la Team Rocket"], "regigigas": ["Palmer", "Zone de Combat"], "latias": ["Bianca", "Alto Mare, cinquième film"], "eternatus": ["Shehroz", "Président de la Ligue de Galar"]
+}

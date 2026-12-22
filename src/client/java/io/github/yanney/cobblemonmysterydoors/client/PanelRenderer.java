@@ -1,0 +1,63 @@
+package io.github.yanney.cobblemonmysterydoors.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import io.github.yanney.cobblemonmysterydoors.game.Plateau;
+import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderContext;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+/** Les écrans d'indices au-dessus des portes. */
+final class PanelRenderer {
+    private static final float SCALE = 0.05f;
+    private static final int W = 124, H = 84, BORDER = 3, TITLE = 12;
+    private static final int FRAME = 0xFF101014, SCREEN = 0xFF232C3D, RED = 0xFFD6262E, CHOSEN = 0xFFFFC83D;
+    private static final double MAX_DISTANCE = 96;
+
+    private PanelRenderer() {}
+
+    static void render(WorldRenderContext context) {
+        BoardPayload board = Board.get();
+        if (board.lanes().isEmpty() || context.consumers() == null || context.world().dimension() != Level.OVERWORLD) return;
+        Vec3 camera = context.camera().getPosition();
+        if (camera.distanceTo(Vec3.atCenterOf(board.origin())) > MAX_DISTANCE) return;
+        PoseStack pose = context.matrixStack();
+        for (BoardPayload.LaneView lane : board.lanes()) {
+            for (int d = 0; d < lane.doors().size(); d++) {
+                BlockPos at = Plateau.door(board.origin(), lane.index(), d);
+                pose.pushPose();
+                pose.translate(at.getX() + 0.5 - camera.x, at.getY() + Plateau.PANEL_Y - camera.y, at.getZ() - 0.03 - camera.z);
+                // L'écran regarde vers le nord, là où sont les joueurs.
+                pose.mulPose(Axis.YP.rotationDegrees(180));
+                pose.scale(SCALE, -SCALE, SCALE);
+                pose.translate(-W / 2f, -H / 2f, 0);
+                panel(new ClueCanvas(pose, context.consumers()), board, lane, d);
+                pose.popPose();
+            }
+        }
+    }
+
+    private static void panel(ClueCanvas c, BoardPayload board, BoardPayload.LaneView lane, int index) {
+        BoardPayload.DoorView door = lane.doors().get(index);
+        boolean crying = Board.crying(lane.index(), index);
+        c.fill(-1, -1, W + 2, H + 2, FRAME);
+        c.raise();
+        c.fill(0, 0, W, H, door.chosen() ? CHOSEN : RED);
+        c.raise();
+        c.fill(BORDER, BORDER, W - 2 * BORDER, H - 2 * BORDER, SCREEN);
+        c.raise();
+        Component title = door.open() ? door.label() : Component.literal(String.valueOf(index + 1)).append(" · ").append(door.clue().type().title());
+        c.text(title, BORDER + 2, BORDER + 1, W - 2 * BORDER - 4, TITLE, 1.2f, door.open() ? ClueCanvas.GOLD : ClueCanvas.SOFT);
+        float x = BORDER + 3, y = BORDER + TITLE + 1, w = W - 2 * x, h = H - y - BORDER - 3;
+        if (door.extra().isPresent()) {
+            c.clue(door.clue(), x, y, w / 2 - 2, h, Board.progress(), crying);
+            c.fill(x + w / 2 - 0.5f, y, 1, h, RED);
+            c.clue(door.extra().get(), x + w / 2 + 2, y, w / 2 - 2, h, Board.progress(), false);
+        } else {
+            c.clue(door.clue(), x, y, w, h, Board.progress(), crying);
+        }
+    }
+}
