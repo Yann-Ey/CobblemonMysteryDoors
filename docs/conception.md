@@ -20,7 +20,7 @@ Trois portes, un seul indice par porte : on compose son équipe à l'aveugle, pu
 - `clue/` : les 18 types d'indices. `ClueData` fabrique l'indice d'un Pokémon, `CobblemonFiles` lit les fichiers de Cobblemon, `FrenchNames` compare le nom écrit.
 - `game/GameManager` : phases, chrono, choix, bonus et malus (`jokers` dans le code) et ce qui est envoyé à chacun.
 - `game/SpeciesPool` : tirage pépite, correct, piège selon les stats de base. `game/Rewards` : le Pokémon donné.
-- `game/Plateau` : portes, Pokémon exposés, places des joueurs. `game/Decor` : le grand stand autour (façade, tours, store, jardins). `game/FinalBattle`, `game/ArenaStructure` : combat final.
+- `game/Plateau` : portes, Pokémon exposés, places des joueurs. `game/Decor` : le grand stand autour (façade, tours, store, jardins) et le chapiteau qui ferme tout. `game/FinalBattle`, `game/ArenaStructure` : combat final.
 - Client : `PartImages` photographie une partie du modèle hors écran, `ClueCanvas` dessine un indice, `PanelRenderer` les écrans au-dessus des portes, `DoorScreen` la vue en grand, `SetupScreen` le menu.
 
 ## Données (`data/cobblemonmysterydoors/clues`)

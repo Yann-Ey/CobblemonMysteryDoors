@@ -19,12 +19,15 @@ import java.util.Map;
 /**
  * Le décor du plateau : un grand stand de fête foraine, comme celui du menu. Les portes sont au fond de niches, entre des
  * colonnes ; au-dessus, les écrans d'indices, un store rayé et une enseigne « ? ». Devant, une place et des jardins.
+ * Le tout est enfermé sous un chapiteau : on ne voit jamais le ciel.
  * Le nord (z négatif) est le côté des joueurs. Coordonnées relatives à l'origine du plateau.
  */
 final class Decor {
     /** Avant de la façade, et le plus haut bloc du décor. */
-    static final int FRONT = Plateau.WALL_Z - 2, TOP = 23;
+    static final int FRONT = Plateau.WALL_Z - 2, TOP = 31;
     private static final int LINTEL = 6, CORNICE = 11, SIGN_Y = 18, SQUARE_Z = -12;
+    /** Hauteur du toit du chapiteau contre les murs et à son sommet. */
+    private static final int WALLS = 18, RIDGE = 29;
     private static final String[] MARK = {
             ".###.",
             "#...#",
@@ -53,9 +56,10 @@ final class Decor {
             d.sign(center);
         }
         d.awning();
-        d.tower(0, 1);
-        d.tower(-Plateau.HALF_WIDTH + 1, 1);
-        d.tower(Plateau.HALF_WIDTH - 1, 1);
+        d.tower(0, true);
+        d.tower(-Plateau.HALF_WIDTH + 1, false);
+        d.tower(Plateau.HALF_WIDTH - 1, false);
+        d.tent();
     }
 
     private void put(int x, int y, int z, BlockState s) {
@@ -92,11 +96,9 @@ final class Decor {
     private void empty() {
         for (int x = -Plateau.HALF_WIDTH; x <= Plateau.HALF_WIDTH; x++) {
             for (int z = Plateau.FRONT_Z; z <= Plateau.BACK_Z; z++) {
-                boolean edge = Math.abs(x) == Plateau.HALF_WIDTH || z == Plateau.FRONT_Z;
                 for (int y = 1; y <= TOP; y++) {
                     BlockState s = Blocks.AIR.defaultBlockState();
-                    if (z < FRONT && edge && y <= CORNICE) s = Blocks.BARRIER.defaultBlockState();
-                    else if (z < FRONT - 1 && y == 6 && x % 6 == 0 && z % 6 == 0) s = light();
+                    if (z < FRONT - 1 && (y == 6 || y == 15) && x % 6 == 0 && z % 6 == 0) s = light();
                     put(x, y, z, s);
                 }
             }
@@ -229,9 +231,65 @@ final class Decor {
         }
     }
 
-    /** Une tour carrée qui dépasse de la façade, avec un toit pointu. */
-    private void tower(int cx, int half) {
-        int top = CORNICE + 5;
+    /** Hauteur de la toile : elle monte depuis les trois murs du côté des joueurs. */
+    private static int roof(int x, int z) {
+        int in = Math.min(Plateau.HALF_WIDTH - Math.abs(x), z - Plateau.FRONT_Z);
+        return Math.min(RIDGE, WALLS + in * 3 / 5);
+    }
+
+    /** Une rayure large de deux blocs. */
+    private static BlockState wide(int i) {
+        return stripe(Math.floorDiv(i, 2));
+    }
+
+    /** Le chapiteau : un soubassement en bois, des murs et un toit en toile rayée, deux lustres. */
+    private void tent() {
+        int back = FRONT + 3;
+        for (int x = -Plateau.HALF_WIDTH; x <= Plateau.HALF_WIDTH; x++) {
+            for (int z = Plateau.FRONT_Z; z <= back; z++) {
+                boolean side = Math.abs(x) == Plateau.HALF_WIDTH, front = z == Plateau.FRONT_Z;
+                int h = roof(x, z);
+                // Sur les pentes de côté les rayures suivent z, sur celle de devant elles suivent x.
+                BlockState cloth = wide(Plateau.HALF_WIDTH - Math.abs(x) < z - Plateau.FRONT_Z ? z : x);
+                put(x, h, z, cloth);
+                put(x, h + 1, z, cloth);
+                if (z == back) {
+                    for (int y = CORNICE + 1; y < h; y++) put(x, y, z, Blocks.DARK_OAK_PLANKS);
+                } else if ((side || front) && z < FRONT - 1) {
+                    int along = front ? x : z;
+                    for (int y = 1; y < h; y++) {
+                        put(x, y, z, along % 6 == 0 || y == 4 ? Blocks.STRIPPED_DARK_OAK_WOOD.defaultBlockState()
+                                : y < 4 ? Blocks.DARK_OAK_PLANKS.defaultBlockState() : wide(along));
+                    }
+                } else if (side) {
+                    for (int y = CORNICE + 1; y < h; y++) {
+                        if (plan.get(origin.offset(x, y, z)).isAir()) put(x, y, z, Blocks.DARK_OAK_PLANKS);
+                    }
+                }
+            }
+        }
+        chandelier(Plateau.LANE_X, 0);
+        chandelier(-Plateau.LANE_X, 0);
+    }
+
+    private void chandelier(int cx, int cz) {
+        int y = WALLS - 1;
+        for (int up = y + 1; up < roof(cx, cz); up++) put(cx, up, cz, Blocks.CHAIN);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                int d = Math.abs(dx) + Math.abs(dz);
+                if (d == 0) put(cx, y, cz, Blocks.GOLD_BLOCK);
+                else if (dx == 0 || dz == 0) put(cx + dx, y, cz + dz, d == 2 ? Blocks.OCHRE_FROGLIGHT : Blocks.STRIPPED_DARK_OAK_WOOD);
+                if (d == 2 && (dx == 0 || dz == 0)) {
+                    put(cx + dx, y - 1, cz + dz, Blocks.LANTERN.defaultBlockState().setValue(LanternBlock.HANGING, true));
+                }
+            }
+        }
+    }
+
+    /** Une tour carrée qui dépasse de la façade ; celle du milieu a un toit pointu, les autres touchent la toile. */
+    private void tower(int cx, boolean spire) {
+        int half = 1, top = CORNICE + 5;
         for (int dx = -half; dx <= half; dx++) {
             boolean corner = Math.abs(dx) == half;
             for (int z = FRONT - 1; z <= FRONT + 1; z++) {
@@ -244,6 +302,7 @@ final class Decor {
                 if (!corner || z == FRONT) put(cx + dx, top + 2, z, Blocks.WHITE_WOOL);
             }
         }
+        if (!spire) return;
         put(cx, top + 3, FRONT, Blocks.PURPLE_WOOL);
         put(cx, top + 4, FRONT, Blocks.PURPLE_WOOL);
         put(cx, top + 5, FRONT, Blocks.GOLD_BLOCK);
