@@ -1,2 +1,0 @@
-# CobblemonMysteryDoors
-CobblemonMysteryDoors

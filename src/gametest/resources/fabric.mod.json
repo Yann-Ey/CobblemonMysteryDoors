@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "cobblemonmysterydoors-gametest",
+  "version": "1.0.0",
+  "name": "Portes mystère - tests en jeu",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": [
+      "io.github.yanney.cobblemonmysterydoors.gametest.FullGameTest"
+    ]
+  },
+  "depends": {
+    "cobblemonmysterydoors": "*",
+    "fabric-gametest-api-v1": "*"
+  }
+}
