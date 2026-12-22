@@ -29,7 +29,7 @@ final class PanelRenderer {
             for (int d = 0; d < lane.doors().size(); d++) {
                 BlockPos at = Plateau.door(board.origin(), lane.index(), d);
                 pose.pushPose();
-                pose.translate(at.getX() + 0.5 - camera.x, at.getY() + Plateau.PANEL_Y - camera.y, at.getZ() - 0.03 - camera.z);
+                pose.translate(at.getX() + 0.5 - camera.x, at.getY() + Plateau.PANEL_Y - camera.y, at.getZ() + Plateau.PANEL_Z - camera.z);
                 // L'écran regarde vers le nord, là où sont les joueurs.
                 pose.mulPose(Axis.YP.rotationDegrees(180));
                 pose.scale(SCALE, -SCALE, SCALE);

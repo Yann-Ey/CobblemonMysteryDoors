@@ -2,6 +2,7 @@
 
 - 2026-12-22 (carte) : **trois portes chacun, avec jokers**, dont l'échange forcé avec l'adversaire.
 - 2026-12-22, idée de Yann : « un bonus pour nous et un malus pour l'autre » à la place des trois jokers. **À confirmer par Yann avant fusion.**
+- 2026-12-22, Yann veut un décor « plus joli, avec plus de relief » que des portes sur un mur sombre : grand stand de fête foraine, dans le style du menu (choix de Claude, à valider).
 - Hérité des autres mods : tout en français, stade du mod gambling, pas de filet de sécurité, pas d'AllTheMons, pas de sons personnalisés (sauf l'indice en musique, demandé le 2026-12-22).
 - 2026-12-22 : style commun aux mods. Menu en stand de fête foraine, affichage de jeu sans cadre ni bois (sauf les enseignes d'annonce), notifications en une icône et deux ou trois mots, touche H pour tout cacher. `FairGui`, `FairButton`, `SetupScreen` et `tools/art/fairground.py` viennent de CobblemonShinyRace.
 - 2026-12-22 : 8 indices de plus demandés par Yann : couleurs du shiny, couleurs inversées, attaques emblématiques, talent caché, musique jouée dans le jeu, nom dans une autre langue, catégorie d'espèce, numéro du Pokédex.

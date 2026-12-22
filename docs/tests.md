@@ -23,6 +23,8 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 ## Bonus et malus de la 0.4.0 (2026-12-22, deux vrais jeux connectés, pilotés par un script)
 - **OK** : tirage annoncé, menu, flair visible de son seul propriétaire, cadenas posé en visant une porte adverse, porte fermée refusée, chrono de 10 s puis porte au hasard.
 
+- **OK** : nouveau décor vu de jour, de nuit, portes ouvertes et manche dorée (un vrai jeu). Le cadenas n'a pas été revu dans ce décor.
+
 ## À voir en jeu (NON TESTÉ)
 - P1. Stade réel (fichier absent du cloud).
 - P2. Volume et rythme des sons à l'oreille.
