@@ -3,7 +3,7 @@
 Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne de log). Sinon il est **KO** ou **NON TESTÉ**.
 
 ## Joués par la machine (`./gradlew test runGametest`, joueurs simulés)
-- Partie complète à deux : manches, pari, jokers, préparation, combat final.
+- Partie complète à deux : manches, pari, bonus et malus, préparation, combat final.
 - Partie seul, et fabrication de tous les types d'indices.
 
 ## Vus dans un vrai jeu (2026-12-22, un joueur piloté par un script et un joueur simulé)
@@ -19,6 +19,13 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 ## Les 8 indices de la 0.3.0 (2026-12-22, un vrai jeu piloté par un script)
 - **OK** : les huit types sur le mur et en grand, textes et images lisibles, menu à 18 cases.
 - **OK** : musique avec des sons d'essai. Les fichiers ne sont que chez l'hôte ; l'enregistrement de la sortie audio du jeu contient bien les trois sons, 12 secondes chacun. Un fichier au nom d'un lieu donne bien des Pokémon de ce lieu (0.3.2). « Réécouter » et le deuxième indice marchent pendant la lecture.
+
+## Bonus et malus de la 0.4.0 (2026-12-22, deux vrais jeux connectés, pilotés par un script)
+- **OK** : tirage annoncé, menu, flair visible de son seul propriétaire, cadenas posé en visant une porte adverse, porte fermée refusée, chrono de 10 s puis porte au hasard.
+
+- **OK** : nouveau décor vu de jour, de nuit, portes ouvertes et manche dorée (un vrai jeu). Le cadenas n'a pas été revu dans ce décor.
+- **OK** : salles rondes vues dans un vrai jeu : portes fermées, écran de choix, portes ouvertes (sans shader). Cadenas et manche dorée vus aussi.
+- **OK** : chacun son tour, avec un serveur et deux vrais jeux : portes du suivant cachées, cadenas et chrono pendant le tour de l'autre, échange en fin de manche, manche dorée.
 
 ## À voir en jeu (NON TESTÉ)
 - P1. Stade réel (fichier absent du cloud).

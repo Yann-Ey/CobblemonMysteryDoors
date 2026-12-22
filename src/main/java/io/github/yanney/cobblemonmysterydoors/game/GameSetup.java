@@ -74,11 +74,15 @@ public final class GameSetup {
         for (Clue clue : Clue.values()) {
             e.add(on("clue_" + clue.id(), "clues", CLUE_ICONS.get(clue), clue.enabled(), v -> c.clues.put(clue.id(), v)));
         }
-        // Jokers
+        // Bonus, puis malus
         e.add(on("second_clue", "jokers", "minecraft:spyglass", j.secondClue, v -> j.secondClue = v));
-        e.add(on("swap", "jokers", "minecraft:ender_pearl", j.swap, v -> j.swap = v));
-        e.add(of("swap_time", "jokers", "minecraft:clock", SECONDS, d.swapSeconds, 0, 60, 1, v -> d.swapSeconds = v));
+        e.add(on("scent", "jokers", "minecraft:bone", j.scent, v -> j.scent = v));
         e.add(on("second_chance", "jokers", "minecraft:totem_of_undying", j.secondChance, v -> j.secondChance = v));
+        e.add(on("swap", "jokers", "minecraft:ender_pearl", j.swap, v -> j.swap = v));
+        e.add(on("lock", "jokers", "minecraft:iron_bars", j.lock, v -> j.lock = v));
+        e.add(on("hurry", "jokers", "minecraft:clock", j.hurry, v -> j.hurry = v));
+        e.add(of("hurry_time", "jokers", "minecraft:clock", SECONDS, j.hurrySeconds, 3, 60, 1, v -> j.hurrySeconds = v));
+        e.add(of("swap_time", "jokers", "minecraft:clock", SECONDS, d.swapSeconds, 0, 60, 1, v -> d.swapSeconds = v));
         e.add(of("result_time", "jokers", "minecraft:clock", SECONDS, d.resultSeconds, 3, 120, 1, v -> d.resultSeconds = v));
         // Final
         e.add(of("level", "final", "minecraft:experience_bottle", NUMBER, g.level, 1, 100, 5, v -> g.level = v));

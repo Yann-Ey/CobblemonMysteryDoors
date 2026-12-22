@@ -14,7 +14,7 @@ import java.util.List;
  */
 public record HudPayload(boolean running, int round, int rounds, boolean golden, int ticksLeft, List<Player> players)
         implements CustomPacketPayload {
-    /** {@code jokers} : objets des jokers encore disponibles. */
+    /** {@code jokers} : objets du bonus et du malus encore disponibles. */
     public record Player(String name, List<String> jokers) {
         static final StreamCodec<RegistryFriendlyByteBuf, Player> CODEC = StreamCodec.composite(
                 ByteBufCodecs.STRING_UTF8, Player::name,

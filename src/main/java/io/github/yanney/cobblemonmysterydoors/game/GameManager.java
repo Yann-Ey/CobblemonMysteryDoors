@@ -50,11 +50,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Une partie : construction du plateau, manches (réflexion, échange, ouverture, résultat), préparation, stade.
+ * Une partie : construction du plateau, manches, préparation, stade.
+ * Dans une manche on joue l'un après l'autre : réflexion, ouverture, résultat, pendant que l'autre regarde. Une fois les deux
+ * tours finis vient la fenêtre d'échange. Le premier à jouer change à chaque manche.
  * À un seul joueur, la partie s'arrête après la préparation : c'est le mode d'essai.
  */
 public final class GameManager {
-    public enum Phase { NONE, BUILD, INTRO, THINK, SWAP, OPEN, RESULT, PREP, STADIUM }
+    public enum Phase { NONE, BUILD, INTRO, THINK, OPEN, RESULT, SWAP, SWAPPED, PREP, STADIUM }
 
     private static final int INTRO_TICKS = 120;
     /** Les notifications d'aide restent plus longtemps que les autres. */
@@ -73,6 +75,8 @@ public final class GameManager {
     private static Phase phase = Phase.NONE;
     private static int left, total;
     private static int round;
+    /** Tour en cours dans la manche : 0 pour le premier joueur, 1 pour le second. */
+    private static int turn;
     private static List<Clue> clues = List.of();
     private static final List<Lane> LANES = new ArrayList<>();
     private static final Set<Species> USED = new HashSet<>();
@@ -123,6 +127,15 @@ public final class GameManager {
         return null;
     }
 
+    /** Le joueur dont c'est le tour. */
+    public static Lane active() {
+        return LANES.get((Math.max(0, round) + turn) % LANES.size());
+    }
+
+    private static boolean myTurn(Lane l) {
+        return l != null && l == active();
+    }
+
     public static boolean playing(ServerPlayer p) {
         return running() && lane(p) != null;
     }
@@ -161,10 +174,13 @@ public final class GameManager {
         lastWinner = null;
         lastFinished = false;
         round = -1;
+        turn = 0;
         Musics.reload();
         clues = SpeciesPool.drawClues(cfg().rounds, cfg().goldenDoor, players.size(), random);
         for (ServerPlayer p : players) {
-            LANES.add(new Lane(LANES.size(), p.getUUID(), p.getGameProfile().getName()));
+            Lane lane = new Lane(LANES.size(), p.getUUID(), p.getGameProfile().getName());
+            lane.drawJokers(players.size() > 1, random);
+            LANES.add(lane);
             ORIGINS.put(p.getUUID(), new Origin(p.level().dimension(), p.position(), p.gameMode.getGameModeForPlayer()));
             Parties.stopBattle(p);
             Parties.storeAway(p);
@@ -192,11 +208,11 @@ public final class GameManager {
         sendBoards();
     }
 
-    /** Met un joueur à sa place sur le plateau. */
+    /** Met un joueur à sa place : face aux portes en jeu, celui qui regarde un peu en retrait. */
     private static void seat(ServerPlayer p, Lane lane) {
-        Vec3 at = Plateau.stand(lane.index);
+        Vec3 at = Plateau.stand(active().index, myTurn(lane));
         p.stopRiding();
-        p.teleportTo(level(), at.x, at.y, at.z, 0f, -4f);
+        p.teleportTo(level(), at.x, at.y, at.z, 0f, -9f);
         p.setGameMode(GameType.ADVENTURE);
         p.getFoodData().eat(20, 1f);
         p.setHealth(p.getMaxHealth());
@@ -210,8 +226,6 @@ public final class GameManager {
         } else if (phase != Phase.STADIUM) {
             tools.add(Tool.KEY);
             tools.addAll(lane.jokers);
-            // Pas d'échange possible quand on joue seul.
-            if (LANES.size() < 2) tools.remove(Tool.SWAP);
         }
         Tool.give(p, tools);
     }
@@ -249,9 +263,10 @@ public final class GameManager {
         switch (phase) {
             case INTRO -> newRound();
             case THINK -> endThinking();
-            case SWAP -> endSwap();
             case OPEN -> result();
-            case RESULT -> endRound();
+            case RESULT -> endTurn();
+            case SWAP -> endSwap();
+            case SWAPPED -> endRound();
             case PREP -> endPreparation();
             default -> {}
         }
@@ -277,6 +292,10 @@ public final class GameManager {
             if (p == null) continue;
             Say.note(p, Tool.KEY.item(), Say.t("game.rules", Component.keybind("key.use")), HELP_TICKS);
             if (cfg().bet) Say.note(p, Items.NETHER_STAR, Say.t("game.rules_bet"), HELP_TICKS);
+            for (Tool joker : l.jokers) {
+                Say.note(p, joker.item(), Say.t(Tool.BONUSES.contains(joker) ? "game.your_bonus" : "game.your_malus", joker.title())
+                        .copy().withStyle(joker.color()), HELP_TICKS);
+            }
         }
         enter(Phase.INTRO, INTRO_TICKS);
     }
@@ -284,6 +303,7 @@ public final class GameManager {
     private static void newRound() {
         save(false);
         round++;
+        turn = 0;
         deal(clues.get(round));
     }
 
@@ -302,62 +322,92 @@ public final class GameManager {
             }
         }
         Plateau.close(level(), golden);
-        Say.titleAll(server, Say.t(golden ? "round.golden" : "round.title", round + 1, clues.size()).copy()
-                        .withStyle(golden ? ChatFormatting.GOLD : ChatFormatting.RED, ChatFormatting.BOLD),
-                Say.t("round.clue", clue.title()));
         Say.soundAll(server, golden ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE : SoundEvents.PLAYER_LEVELUP, 1f);
+        beginTurn();
+    }
+
+    /** Tout le monde devant les portes de celui qui joue. */
+    private static void beginTurn() {
+        Lane active = active();
+        Component clue = Say.t("round.clue", active.doors[0].clue.type().title());
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            Lane l = lane(p);
+            Component who = LANES.size() == 1 ? clue : l == active ? Say.t("turn.mine") : Say.t("turn.other", active.name);
+            if (turn > 0) {
+                Say.title(p, who.copy().withStyle(l == active ? ChatFormatting.GREEN : ChatFormatting.YELLOW, ChatFormatting.BOLD), clue, 60);
+            } else {
+                boolean golden = golden();
+                Say.title(p, Say.t(golden ? "round.golden" : "round.title", round + 1, clues.size()).copy()
+                        .withStyle(golden ? ChatFormatting.GOLD : ChatFormatting.RED, ChatFormatting.BOLD), who, 60);
+            }
+        }
         enter(Phase.THINK, cfg().thinkSeconds * 20);
-        refreshTools();
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            if (p != null) seat(p, l);
+        }
     }
 
     /** Rejoue la manche en cours avec cet indice (essais en jeu). */
     public static boolean redeal(Clue clue) {
         if (round < 0 || phase == Phase.PREP || phase == Phase.STADIUM || phase == Phase.NONE) return false;
+        turn = 0;
         deal(clue);
         return true;
     }
 
+    /** Trop tard : une porte au hasard, jamais celle fermée à clé. */
+    private static void tooLate(Lane l) {
+        do l.pick = random.nextInt(Plateau.DOORS);
+        while (l.pick == l.locked);
+        Say.noteAll(server, l.name, null, Say.t("pick.too_late"));
+    }
+
     private static void endThinking() {
-        for (Lane l : LANES) {
-            if (l.pick >= 0) continue;
-            l.pick = random.nextInt(Plateau.DOORS);
-            Say.noteAll(server, l.name, null, Say.t("pick.too_late"));
-        }
-        boolean canSwap = LANES.size() == 2 && LANES.stream().anyMatch(l -> l.jokers.contains(Tool.SWAP));
-        if (!canSwap || cfg().swapSeconds == 0) {
-            open();
+        Lane l = active();
+        if (l.pick < 0) tooLate(l);
+        for (Lane.Door d : l.doors) d.pokemon = Rewards.create(d.species, d.bonus);
+        if (l.locked >= 0) Plateau.bars(level(), l.index, l.locked, false);
+        enter(Phase.OPEN, OPEN_INTERVAL * Plateau.DOORS);
+    }
+
+    private static void endTurn() {
+        if (++turn < LANES.size()) {
+            beginTurn();
             return;
         }
-        Say.titleAll(server, Say.t("swap.title").copy().withStyle(ChatFormatting.LIGHT_PURPLE), Say.t("swap.subtitle"));
+        // Les deux ont joué : on reste devant les portes du dernier.
+        turn--;
+        boolean canSwap = LANES.size() == 2 && LANES.stream().anyMatch(l -> l.jokers.contains(Tool.SWAP));
+        if (!canSwap || cfg().swapSeconds == 0) {
+            endRound();
+            return;
+        }
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            Lane l = lane(p);
+            boolean holder = l != null && l.jokers.contains(Tool.SWAP);
+            Say.title(p, Say.t("swap.title").copy().withStyle(ChatFormatting.LIGHT_PURPLE), Say.t(holder ? "swap.subtitle" : "swap.threat"), 60);
+        }
         Say.soundAll(server, SoundEvents.NOTE_BLOCK_BELL, 0.8f);
         enter(Phase.SWAP, cfg().swapSeconds * 20);
     }
 
     private static void endSwap() {
         Lane a = LANES.get(0), b = LANES.get(1);
-        if (a.wantsSwap && b.wantsSwap) {
-            Say.noteAll(server, "", Tool.SWAP.item(), Say.t("swap.cancelled"));
-        } else if (a.wantsSwap || b.wantsSwap) {
-            Lane.Door kept = a.doors[a.pick];
-            a.doors[a.pick] = b.doors[b.pick];
-            b.doors[b.pick] = kept;
-            Say.titleAll(server, Say.t("swap.done").copy().withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
-                    Say.t("swap.by", (a.wantsSwap ? a : b).name));
-            Say.soundAll(server, SoundEvents.ENDERMAN_TELEPORT, 1f);
-            open();
+        if (a.wantsSwap == b.wantsSwap) {
+            if (a.wantsSwap) Say.noteAll(server, "", Tool.SWAP.item(), Say.t("swap.cancelled"));
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) Say.clearTitle(p);
+            endRound();
             return;
         }
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) Say.clearTitle(p);
-        open();
-    }
-
-    private static void open() {
-        for (Lane l : LANES) {
-            for (Lane.Door d : l.doors) {
-                d.pokemon = Rewards.create(d.species, d.bonus);
-            }
-        }
-        enter(Phase.OPEN, OPEN_INTERVAL * Plateau.DOORS);
+        Lane.Door kept = a.doors[a.pick];
+        a.doors[a.pick] = b.doors[b.pick];
+        b.doors[b.pick] = kept;
+        for (Lane l : LANES) Plateau.show(level(), l.index, l.pick, l.doors[l.pick].pokemon);
+        Say.titleAll(server, Say.t("swap.done").copy().withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
+                Say.t("swap.by", (a.wantsSwap ? a : b).name));
+        Say.soundAll(server, SoundEvents.ENDERMAN_TELEPORT, 1f);
+        enter(Phase.SWAPPED, SHORT_RESULT_TICKS);
     }
 
     /** Porte ouverte à cette étape : les refusées de gauche à droite, puis la choisie. */
@@ -372,18 +422,16 @@ public final class GameManager {
     private static void tickOpening(int elapsed) {
         int stage = elapsed / OPEN_INTERVAL, t = elapsed % OPEN_INTERVAL;
         if (stage >= Plateau.DOORS) return;
-        for (Lane l : LANES) {
-            int d = opening(l, stage);
-            Lane.Door door = l.doors[d];
-            if (t == 0) Plateau.show(level(), l.index, d, door.pokemon);
-            if (t % STEP_TICKS == 0 && t / STEP_TICKS < Plateau.OPEN_STEPS) Plateau.openStep(level(), l.index, d, t / STEP_TICKS);
-            if (t == STEP_TICKS * Plateau.OPEN_STEPS) {
-                door.open = true;
-                Plateau.cry(level(), l.index, d);
-                if (stage == Plateau.DOORS - 1) reveal(l, door);
-            }
-        }
-        if (t == STEP_TICKS * Plateau.OPEN_STEPS) sendBoards();
+        Lane l = active();
+        int d = opening(l, stage);
+        Lane.Door door = l.doors[d];
+        if (t == 0) Plateau.show(level(), l.index, d, door.pokemon);
+        if (t % STEP_TICKS == 0 && t / STEP_TICKS < Plateau.OPEN_STEPS) Plateau.openStep(level(), l.index, d, t / STEP_TICKS);
+        if (t != STEP_TICKS * Plateau.OPEN_STEPS) return;
+        door.open = true;
+        Plateau.cry(level(), l.index, d);
+        if (stage == Plateau.DOORS - 1) reveal(l, door);
+        sendBoards();
     }
 
     private static void reveal(Lane l, Lane.Door door) {
@@ -400,13 +448,10 @@ public final class GameManager {
     }
 
     private static void result() {
-        boolean chance = false;
-        for (Lane l : LANES) {
-            if (!l.jokers.contains(Tool.SECOND_CHANCE)) continue;
-            chance = true;
-            ServerPlayer p = online(l.index);
-            if (p != null) Say.note(p, Tool.SECOND_CHANCE.item(), Say.t("chance.offer"));
-        }
+        Lane l = active();
+        boolean chance = l.jokers.contains(Tool.SECOND_CHANCE);
+        ServerPlayer p = online(l.index);
+        if (chance && p != null) Say.note(p, Tool.SECOND_CHANCE.item(), Say.t("chance.offer"));
         enter(Phase.RESULT, chance ? cfg().resultSeconds * 20 : Math.min(SHORT_RESULT_TICKS, cfg().resultSeconds * 20));
     }
 
@@ -438,12 +483,22 @@ public final class GameManager {
         if (!running() || l == null) return;
         int door = Plateau.aimed(p, l.index);
         switch (tool) {
-            case KEY -> clickDoor(p);
+            case KEY -> {
+                if (phase == Phase.THINK && !myTurn(l)) Say.note(p, tool.item(), Say.t("turn.other", active().name));
+                else clickDoor(p);
+            }
             case SECOND_CLUE -> {
                 if (door < 0) Say.note(p, tool.item(), Say.t("tool.aim"));
                 else useSecondClue(p, door);
             }
+            case SCENT -> useScent(p);
             case SWAP -> useSwap(p);
+            case LOCK -> {
+                int target = Plateau.aimed(p, 1 - l.index);
+                if (target < 0) Say.note(p, tool.item(), Say.t("tool.aim_opponent"));
+                else useLock(p, target);
+            }
+            case HURRY -> useHurry(p);
             case SECOND_CHANCE -> {
                 if (door < 0) Say.note(p, tool.item(), Say.t("tool.aim"));
                 else useSecondChance(p, door);
@@ -455,9 +510,13 @@ public final class GameManager {
     /** Ouvre l'écran de choix de la porte regardée. */
     static boolean clickDoor(ServerPlayer p) {
         Lane l = lane(p);
-        if (phase != Phase.THINK || l == null || l.pick >= 0) return false;
+        if (phase != Phase.THINK || !myTurn(l) || l.pick >= 0) return false;
         int door = Plateau.aimed(p, l.index);
         if (door < 0) return false;
+        if (door == l.locked) {
+            Say.note(p, Tool.LOCK.item(), Say.t("lock.closed").copy().withStyle(ChatFormatting.RED));
+            return true;
+        }
         DoorsNetworking.send(p, new OpenDoorPayload(door));
         return true;
     }
@@ -465,21 +524,83 @@ public final class GameManager {
     /** Choix définitif d'une porte, avec un nom deviné (vide = pas de pari). */
     public static boolean pick(ServerPlayer p, int door, String guess) {
         Lane l = lane(p);
-        if (phase != Phase.THINK || l == null || l.pick >= 0 || door < 0 || door >= Plateau.DOORS) return false;
+        if (phase != Phase.THINK || !myTurn(l) || l.pick >= 0 || door < 0 || door >= Plateau.DOORS || door == l.locked) return false;
         l.pick = door;
         l.doors[door].bonus = cfg().bet && FrenchNames.matches(l.doors[door].species, guess);
         // Compté ici : après un échange forcé, le Pokémon deviné part chez l'adversaire, pas le mérite.
         if (l.doors[door].bonus) l.goodGuesses++;
         Say.noteAll(server, l.name, null, Say.t(guess.isBlank() || !cfg().bet ? "pick.done" : "pick.done_bet"));
         Say.soundAll(server, SoundEvents.UI_BUTTON_CLICK.value(), 0.8f);
-        if (LANES.stream().allMatch(x -> x.pick >= 0)) left = 0;
+        left = 0;
+        sendBoards();
+        return true;
+    }
+
+    /** Montre à ce joueur laquelle de ses trois portes est le piège. */
+    public static boolean useScent(ServerPlayer p) {
+        Lane l = lane(p);
+        if (phase != Phase.THINK || !myTurn(l) || l.pick >= 0 || !l.jokers.contains(Tool.SCENT)) return refuse(p, Tool.SCENT);
+        for (int d = 0; d < Plateau.DOORS; d++) if (l.doors[d].tier == SpeciesPool.TRAP) l.trap = d;
+        spend(p, l, Tool.SCENT);
+        Say.note(p, Tool.SCENT.item(), Say.t("scent.done", l.trap + 1).copy().withStyle(ChatFormatting.GREEN));
+        sendBoards();
+        return true;
+    }
+
+    /** L'adversaire, pendant son tour et avant son choix : la seule cible possible d'un malus de réflexion. */
+    private static Lane target(ServerPlayer p, Tool malus) {
+        Lane l = lane(p);
+        if (phase != Phase.THINK || l == null || myTurn(l) || !l.jokers.contains(malus)) return null;
+        return active().pick < 0 ? active() : null;
+    }
+
+    /** Ferme à clé une porte de l'adversaire pour la manche. */
+    public static boolean useLock(ServerPlayer p, int door) {
+        Lane other = target(p, Tool.LOCK);
+        if (other == null || door < 0 || door >= Plateau.DOORS) return refuse(p, Tool.LOCK);
+        other.locked = door;
+        Plateau.bars(level(), other.index, door, true);
+        spend(p, lane(p), Tool.LOCK);
+        Say.soundAll(server, SoundEvents.IRON_DOOR_CLOSE, 0.7f);
+        warn(other, Say.t("lock.title", door + 1), Say.t("malus.by", lane(p).name));
+        sendBoards();
+        return true;
+    }
+
+    /** Ne laisse que quelques secondes à l'adversaire pour choisir. */
+    public static boolean useHurry(ServerPlayer p) {
+        Lane other = target(p, Tool.HURRY);
+        int seconds = DoorsConfig.get().jokers.hurrySeconds;
+        if (other == null || left <= seconds * 20) return refuse(p, Tool.HURRY);
+        // Les indices qui se précisent avec le temps continuent d'où ils en étaient.
+        total = (int) ((long) total * seconds * 20 / left);
+        left = seconds * 20;
+        spend(p, lane(p), Tool.HURRY);
+        warn(other, Say.t("hurry.title", seconds), Say.t("malus.by", lane(p).name));
+        sendBoards();
+        return true;
+    }
+
+    private static void warn(Lane victim, Component title, Component subtitle) {
+        ServerPlayer p = online(victim.index);
+        if (p == null) return;
+        Say.title(p, title.copy().withStyle(ChatFormatting.RED, ChatFormatting.BOLD), subtitle, 40);
+    }
+
+    /** Donne un bonus ou un malus à ce joueur (essais en jeu). */
+    public static boolean giveJoker(ServerPlayer p, Tool joker) {
+        Lane l = lane(p);
+        if (!running() || l == null || !Tool.BONUSES.contains(joker) && !Tool.MALUSES.contains(joker)) return false;
+        l.jokers.add(joker);
+        if (phase != Phase.BUILD) tools(p, l);
+        sendHud();
         sendBoards();
         return true;
     }
 
     public static boolean useSecondClue(ServerPlayer p, int door) {
         Lane l = lane(p);
-        if (phase != Phase.THINK || l == null || l.pick >= 0 || door < 0 || door >= Plateau.DOORS
+        if (phase != Phase.THINK || !myTurn(l) || l.pick >= 0 || door < 0 || door >= Plateau.DOORS
                 || !l.jokers.contains(Tool.SECOND_CLUE)) return refuse(p, Tool.SECOND_CLUE);
         Lane.Door d = l.doors[door];
         List<Clue> others = new ArrayList<>();
@@ -504,7 +625,7 @@ public final class GameManager {
     /** Remplace le Pokémon choisi par celui d'une autre porte ouverte. */
     public static boolean useSecondChance(ServerPlayer p, int door) {
         Lane l = lane(p);
-        if (phase != Phase.RESULT || l == null || door < 0 || door >= Plateau.DOORS || door == l.pick
+        if (phase != Phase.RESULT || !myTurn(l) || door < 0 || door >= Plateau.DOORS || door == l.pick
                 || !l.jokers.contains(Tool.SECOND_CHANCE)) return refuse(p, Tool.SECOND_CHANCE);
         l.pick = door;
         spend(p, l, Tool.SECOND_CHANCE);
@@ -723,6 +844,7 @@ public final class GameManager {
         Musics.reload();
         resumedAtPrep = state.get("prep").getAsBoolean();
         round = state.get("round").getAsInt();
+        turn = 0;
         clues = List.of(GSON.fromJson(state.get("clues"), Clue[].class));
         USED.clear();
         USED.addAll(species(state.getAsJsonArray("used")));
@@ -823,7 +945,7 @@ public final class GameManager {
         for (Lane l : LANES) {
             // Plus rien à jouer pendant la préparation et le combat.
             List<String> jokers = phase == Phase.PREP || phase == Phase.STADIUM ? List.of()
-                    : l.jokers.stream().filter(t -> t != Tool.SWAP || LANES.size() > 1).sorted().map(t -> Say.id(t.item())).toList();
+                    : l.jokers.stream().sorted().map(t -> Say.id(t.item())).toList();
             players.add(new HudPayload.Player(l.name, jokers));
         }
         int current = phase == Phase.PREP || phase == Phase.STADIUM ? clues.size() : Math.max(0, round);
@@ -834,23 +956,25 @@ public final class GameManager {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) DoorsNetworking.send(p, board(p));
     }
 
-    /** Ce que ce joueur a le droit de voir : le choix adverse et les deuxièmes indices restent secrets. */
+    /** Ce que ce joueur a le droit de voir : les portes de celui qui n'a pas encore joué, le choix adverse, les deuxièmes indices et le flair restent secrets. */
     public static BoardPayload board(ServerPlayer p) {
-        if (round < 0 || phase.ordinal() < Phase.THINK.ordinal() || phase.ordinal() > Phase.RESULT.ordinal()) return BoardPayload.empty();
+        if (round < 0 || phase.ordinal() < Phase.THINK.ordinal() || phase.ordinal() > Phase.SWAPPED.ordinal()) return BoardPayload.empty();
         Lane mine = lane(p);
         List<BoardPayload.LaneView> lanes = new ArrayList<>();
         for (Lane l : LANES) {
+            if (turn == 0 && !myTurn(l)) continue;
             List<BoardPayload.DoorView> doors = new ArrayList<>();
             for (int d = 0; d < Plateau.DOORS; d++) {
                 Lane.Door door = l.doors[d];
-                boolean chosen = l.pick == d && (l == mine || phase != Phase.THINK);
+                boolean chosen = l.pick == d && (l == mine || !myTurn(l) || phase != Phase.THINK);
                 doors.add(new BoardPayload.DoorView(door.clue, Optional.ofNullable(l == mine ? door.extra : null), door.open, chosen,
+                        door.open ? BoardPayload.PLAIN : l.locked == d ? BoardPayload.LOCKED : l == mine && l.trap == d ? BoardPayload.TRAP : BoardPayload.PLAIN,
                         door.open ? Component.literal((door.bonus ? "★ " : "") + FrenchNames.of(door.species)) : Component.empty()));
             }
             lanes.add(new BoardPayload.LaneView(l.index, doors));
         }
-        boolean picking = phase == Phase.THINK && mine != null && mine.pick < 0;
-        return new BoardPayload(round, Plateau.origin(), mine == null ? -1 : mine.index, phase == Phase.THINK, picking, cfg().bet,
+        boolean picking = phase == Phase.THINK && myTurn(mine) && mine.pick < 0;
+        return new BoardPayload(round, Plateau.origin(), mine == null ? -1 : mine.index, active().index, phase == Phase.THINK, picking, cfg().bet,
                 mine != null && mine.jokers.contains(Tool.SECOND_CLUE), Math.max(0, left), total, lanes);
     }
 }

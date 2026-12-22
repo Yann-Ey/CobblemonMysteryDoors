@@ -21,7 +21,7 @@ import java.util.List;
  * Ce qui s'affiche par-dessus le jeu pendant une partie, sans cadre ni bois :
  * <ul>
  *   <li>en haut, les manches et le chrono ;</li>
- *   <li>en bas à droite, la tête de chaque joueur et les jokers qu'il lui reste ;</li>
+ *   <li>en bas à droite, la tête de chaque joueur et le bonus et le malus qu'il lui reste ;</li>
  *   <li>juste au-dessus, les notifications : une icône et deux ou trois mots.</li>
  * </ul>
  * Seules les grandes annonces sont sur une enseigne en bois. La touche H cache tout, et rien ne s'affiche en combat.
