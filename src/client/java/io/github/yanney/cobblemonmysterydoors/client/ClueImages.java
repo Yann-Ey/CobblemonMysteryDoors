@@ -19,8 +19,10 @@ import java.util.stream.Collectors;
 final class ClueImages {
     record Image(ResourceLocation texture, int width, int height) {}
 
-    /** Largeur en pixels de la silhouette à chaque étape : de quelques gros carrés à une forme nette. */
-    private static final int[] SHADOW_STEPS = {3, 4, 5, 7, 9, 12, 16, 24, 40, 96};
+    /** Largeur en pixels de la silhouette à chaque étape : de quelques gros carrés à une forme encore floue. */
+    private static final int[] SHADOW_STEPS = {3, 4, 5, 6, 8, 10, 12};
+    /** Part du Pokémon visible dans le gros plan, du début à la fin de la réflexion. */
+    private static final float[] ZOOM_STEPS = {0.16f, 0.2f, 0.25f, 0.3f};
     /** Palette du chromatique : nombre de couleurs, écart minimal entre deux, part minimale du corps. */
     private static final int SWATCHES = 5, SWATCH_DISTANCE = 110;
     private static final float SWATCH_MIN = 0.03f;
@@ -58,7 +60,12 @@ final class ClueImages {
             return List.of();
         }
         if (photo == null) return List.of();
-        if (clue.type() == Clue.INVERTED) invert(photo);
+        if (clue.type() == Clue.INVERTED) {
+            invert(photo);
+            List<Image> zooms = zooms(photo).stream().map(ClueImages::upload).toList();
+            photo.close();
+            return zooms;
+        }
         if (clue.type() == Clue.SHINY) {
             Image palette = upload(palette(photo));
             photo.close();
@@ -95,6 +102,56 @@ final class ClueImages {
         for (int y = 0; y < image.getHeight(); y++) {
             for (int x = 0; x < image.getWidth(); x++) image.setPixelRGBA(x, y, image.getPixelRGBA(x, y) ^ 0xFFFFFF);
         }
+    }
+
+    /** Gros plans carrés sur l'endroit le plus coloré du corps, de plus en plus larges mais jamais le Pokémon entier. */
+    private static List<NativeImage> zooms(NativeImage photo) {
+        int longest = Math.max(photo.getWidth(), photo.getHeight());
+        int size = Math.max(8, Math.round(longest * ZOOM_STEPS[0])), step = Math.max(1, size / 4);
+        int bestX = photo.getWidth() / 2, bestY = photo.getHeight() / 2;
+        double best = -1;
+        for (int y = 0; y + size <= photo.getHeight(); y += step) {
+            for (int x = 0; x + size <= photo.getWidth(); x += step) {
+                double score = interest(photo, x, y, size);
+                if (score <= best) continue;
+                best = score;
+                bestX = x + size / 2;
+                bestY = y + size / 2;
+            }
+        }
+        List<NativeImage> out = new ArrayList<>();
+        for (float part : ZOOM_STEPS) {
+            int side = Math.max(8, Math.round(longest * part));
+            NativeImage zoom = new NativeImage(side, side, true);
+            for (int y = 0; y < side; y++) {
+                for (int x = 0; x < side; x++) {
+                    int px = bestX - side / 2 + x, py = bestY - side / 2 + y;
+                    if (px >= 0 && py >= 0 && px < photo.getWidth() && py < photo.getHeight()) zoom.setPixelRGBA(x, y, photo.getPixelRGBA(px, py));
+                }
+            }
+            out.add(zoom);
+        }
+        return out;
+    }
+
+    /** Variété des couleurs dans un carré, réduite s'il déborde du corps. */
+    private static double interest(NativeImage photo, int left, int top, int size) {
+        double sum = 0, squares = 0;
+        int filled = 0, seen = 0;
+        for (int y = top; y < top + size; y += 2) {
+            for (int x = left; x < left + size; x += 2) {
+                seen++;
+                int c = photo.getPixelRGBA(x, y);
+                if ((c >>> 24) <= 127) continue;
+                filled++;
+                double light = (c & 255) + (c >> 8 & 255) * 2 + (c >> 16 & 255);
+                sum += light;
+                squares += light * light;
+            }
+        }
+        if (filled == 0) return 0;
+        double covered = filled / (double) seen;
+        return (1 + squares / filled - sum / filled * (sum / filled)) * Math.pow(covered, 6);
     }
 
     /** Les couleurs dominantes de la photo, en bandes d'autant plus larges que la couleur est présente. */

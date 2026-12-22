@@ -8,6 +8,7 @@
 Choix par défaut de Claude (réversibles dans le menu ou la config, à valider en jeu) :
 - 6 manches, 60 s de réflexion, 5 min de préparation, combat au niveau 50.
 - 18 types d'indices, 6 tirés par partie.
+- 2026-12-22, Yann : « couleurs inversées, on voit le Pokémon, c'est nul » : seulement un gros zoom, qui s'élargit un peu avec le temps. « L'ombre aussi on reconnaît » : elle reste en gros carrés jusqu'au bout.
 - Couleurs du shiny : une palette, pas le Pokémon entier (trop facile à côté des autres).
 - Nom étranger : allemand, japonais ou coréen. L'anglais est exclu car le pari l'accepte, comme les noms trop proches du français.
 - Musique : le mod n'en contient aucune (droits d'auteur, dépôt public). L'hôte dépose ses .ogg, le serveur les envoie. Moins de 6 musiques : ce type n'est jamais tiré. Manche dorée : que des légendaires.

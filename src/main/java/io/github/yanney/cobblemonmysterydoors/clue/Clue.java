@@ -8,8 +8,8 @@ import java.util.Locale;
 
 /** Les types d'indices. La difficulté range les manches : les plus faciles d'abord. */
 public enum Clue {
-    EMOJI(1), EYES(1), TRAINER(1), INVERTED(1),
-    DEX(2), TAIL(2), SHADOW(2), SHINY(2), MOVESET(2), LANGUAGE(2), CATEGORY(2), MUSIC(2),
+    EMOJI(1), EYES(1), TRAINER(1),
+    DEX(2), TAIL(2), SHADOW(2), SHINY(2), INVERTED(2), MOVESET(2), LANGUAGE(2), CATEGORY(2), MUSIC(2),
     LOOT(3), CRY(3), MOVE(3), FEET(3), ABILITY(3), NUMBER(3);
 
     public final int difficulty;
