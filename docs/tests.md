@@ -9,9 +9,13 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 ## Vus dans un vrai jeu (2026-12-22, un joueur piloté par un script et un joueur simulé)
 - **OK** : menu, écrans des 10 types d'indices, vue en grand, liste de noms, deuxième indice, ouverture, résultat, vue des deux couloirs.
 
+## Joués avec deux vrais jeux connectés au même serveur (2026-12-22, joueurs pilotés par un script)
+- **OK** : clic droit avec la clé (sur la porte et sur l'écran), les trois jokers, refus d'un joker au mauvais moment, pari juste, échange forcé, temps écoulé, déconnexion et retour en pleine manche.
+- **OK** : porte dorée, préparation, `/pret` sans être opérateur, combat 6 contre 6 joué jusqu'au bout dans un stade d'essai, victoire, défaite et bilan.
+- **OK** : les cris des Pokémon sont bien lancés par le jeu (dans le journal, pas à l'oreille).
+- **OK** : le vrai jar avec Sodium, Iris et le shader Complementary Reimagined (écrans et indices lisibles).
+
 ## À voir en jeu (NON TESTÉ)
-- P1. Clic droit avec la clé et les trois jokers.
-- P2. Cri du Pokémon et autres sons (pas de son dans le cloud).
-- P3. Stade réel et combat final entre deux vrais joueurs (fichier du stade absent du cloud).
-- P4. Affichage avec un shader.
-- P5. Difficulté des indices et rythme d'une vraie partie.
+- P1. Stade réel (fichier absent du cloud).
+- P2. Volume et rythme des sons à l'oreille.
+- P3. Difficulté des indices et plaisir de jeu entre deux vraies personnes.

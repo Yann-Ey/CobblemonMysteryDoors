@@ -143,7 +143,13 @@ class DoorScreen extends Screen {
         Component help = d.extra().isPresent()
                 ? Component.empty().append(d.clue().type().title()).append(" + ").append(d.extra().get().type().title())
                 : d.clue().type().title();
-        g.drawString(font, font.plainSubstrByWidth(help.getString(), W / 2 - 24), px + 12, py + CLUE_H + 27, McGui.TEXT, false);
+        // Deux noms d'indices peuvent dépasser la place à gauche des propositions : on réduit au lieu de couper.
+        float scale = Math.min(1f, (W / 2f - 12) / font.width(help));
+        g.pose().pushPose();
+        g.pose().translate(px + 12, py + CLUE_H + 27 + 4 * (1 - scale), 0);
+        g.pose().scale(scale, scale, 1);
+        g.drawString(font, help, 0, 0, McGui.TEXT, false);
+        g.pose().popPose();
     }
 
     @Override

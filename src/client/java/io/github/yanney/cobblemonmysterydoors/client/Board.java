@@ -17,6 +17,8 @@ final class Board {
     private static BoardPayload board = BoardPayload.empty();
     private static int left;
     private static int age;
+    /** Vrai dès la première manche : le combat final n'envoie plus de portes mais fait partie du jeu. */
+    private static boolean played;
     private static int crying = -1, cryLeft;
 
     private Board() {}
@@ -33,18 +35,21 @@ final class Board {
             ClueImages.clear();
         }
         board = payload;
-        if (!payload.lanes().isEmpty()) hideStarterReminder();
+        if (!payload.lanes().isEmpty()) played = true;
         left = payload.ticksLeft();
     }
 
-    /** « Choisis ton starter » de Cobblemon : il cache la porte 3, et on ne choisit pas de starter dans ce mode. */
-    private static void hideStarterReminder() {
-        if (CobblemonClient.INSTANCE.getCheckedStarterScreen()) return;
+    /**
+     * Les rappels de Cobblemon (starter, sélection de l'équipe, CT apprises) restent en haut à droite, devant la porte 3
+     * puis devant les PV adverses : on les retire pendant les manches et le combat.
+     */
+    private static void hideReminders() {
         CobblemonClient.INSTANCE.setCheckedStarterScreen(true);
         Minecraft.getInstance().getToasts().clear();
     }
 
     static void tick() {
+        if (played && (!board.lanes().isEmpty() || CobblemonClient.INSTANCE.getBattle() != null)) hideReminders();
         if (board.lanes().isEmpty()) return;
         if (left > 0) left--;
         if (cryLeft > 0 && --cryLeft == 0) crying = -1;

@@ -13,7 +13,7 @@
 - **Partie du modèle seule** : les os Cobblemon sont des `ModelPart` ; `PartImages` masque les autres avec `skipDraw` et doit les remettre ensuite, car le modèle est partagé avec les Pokémon du monde.
 - **Photo hors écran** : utiliser `entityCutout`. `entityCutoutNoCull` donnait un bruit de points.
 - **Secrets** : tout ce qui est envoyé au client peut être lu. Le nom affiché ne part qu'à l'ouverture, mais les indices dessinés ou joués par le client (regard, queue, pieds, ombre, cri) contiennent l'espèce : un client modifié pourrait la lire. Accepté pour une partie entre amis.
-- **Rappel du starter** : Cobblemon affiche « choisis ton starter » en haut à droite tant que l'équipe est vide, pile sur la porte 3. `Board` le coupe pendant une partie.
+- **Rappels de Cobblemon** (starter, sélection de l'équipe, CT) : ils restent en haut à droite, pile sur la porte 3. `Board` les retire tant que le plateau est affiché.
 - **Titres** : un titre au centre cache le Pokémon révélé ; l'annonce passe au-dessus de la barre d'objets.
 
 ## Français partout

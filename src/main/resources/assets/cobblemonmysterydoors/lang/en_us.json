@@ -125,7 +125,7 @@
   "tool.cobblemonmysterydoors.used": "%s utilise un joker : %s",
   "prep.cobblemonmysterydoors.title": "PRÉPARATION",
   "prep.cobblemonmysterydoors.subtitle": "Choisis tes attaques et tes objets",
-  "prep.cobblemonmysterydoors.help": "Ouvre le résumé de tes Pokémon pour changer leurs attaques, donne-leur un objet, puis clic droit avec l'émeraude (ou /pret).",
+  "prep.cobblemonmysterydoors.help": "Attaques : ouvre ton équipe avec la touche M. Objet : sors le Pokémon avec R, puis clic droit accroupi dessus avec l'objet en main. Quand tu as fini : clic droit avec l'émeraude (ou /pret).",
   "prep.cobblemonmysterydoors.ready": "%s est prêt.",
   "bar.cobblemonmysterydoors.build": "Construction du plateau…",
   "bar.cobblemonmysterydoors.intro": "Portes mystère",

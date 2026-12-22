@@ -67,7 +67,10 @@ final class ClueCanvas {
 
     /** Texte centré dans le rectangle, le plus gros possible. */
     void text(Component text, float x, float y, float w, float h, float maxScale, int color) {
-        float next = maxScale;
+        int longest = 1;
+        for (String word : text.getString().split("\\s+")) longest = Math.max(longest, font.width(word));
+        // Un mot plus large que la place serait coupé en deux par split : on part d'une taille où il tient.
+        float next = Math.min(maxScale, w / (longest + 1));
         while (true) {
             float scale = next;
             next *= 0.9f;

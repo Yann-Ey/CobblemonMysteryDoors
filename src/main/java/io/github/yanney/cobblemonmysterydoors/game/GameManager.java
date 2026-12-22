@@ -389,7 +389,6 @@ public final class GameManager {
         for (Lane l : LANES) {
             Lane.Door chosen = l.doors[l.pick];
             l.team.add(chosen.pokemon);
-            if (chosen.bonus) l.goodGuesses++;
             Species best = null;
             for (Lane.Door d : l.doors) if (best == null || SpeciesPool.total(d.species) > SpeciesPool.total(best)) best = d.species;
             if (best != chosen.species) l.missed.add(best);
@@ -444,6 +443,8 @@ public final class GameManager {
         if (phase != Phase.THINK || l == null || l.pick >= 0 || door < 0 || door >= Plateau.DOORS) return false;
         l.pick = door;
         l.doors[door].bonus = cfg().bet && FrenchNames.matches(l.doors[door].species, guess);
+        // Compté ici : après un échange forcé, le Pokémon deviné part chez l'adversaire, pas le mérite.
+        if (l.doors[door].bonus) l.goodGuesses++;
         Say.chat(server, Say.t(guess.isBlank() || !cfg().bet ? "pick.done" : "pick.done_bet", l.name).copy().withStyle(ChatFormatting.AQUA));
         Say.soundAll(server, SoundEvents.UI_BUTTON_CLICK.value(), 0.8f);
         if (LANES.stream().allMatch(x -> x.pick >= 0)) left = 0;
