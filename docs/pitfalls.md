@@ -9,11 +9,12 @@
 - **Mixin client sans refmap = crash dans le vrai jeu** : les mixins client vont dans `src/client/resources/<modid>.client.mixins.json`. `tools/ci/check_jar.py` le vérifie.
 - **GameTest** : deux tests qui touchent le même état global doivent avoir des `batch` différents.
 
-## Propres au Manhunt
-- **Terrain au loin** : ne jamais demander la hauteur d'un chunk non chargé (gel du serveur). `Legends` pose un ticket, attend que le terrain soit prêt, puis fait apparaître le Pokémon.
-- **Duels** : `ChaseBattles.duel` est le seul endroit qui lance un combat entre joueurs ; tout autre combat entre joueurs est refusé pendant une partie.
-- **Fuite** : Cobblemon coupe un combat entre joueurs trop éloignés (32 blocs) ; `ChaseBattles.leash` les ramène avant.
-- **Secrets** : tout ce qui est envoyé au client peut être lu. `GameManager.hud` n'envoie à chacun que ce qu'il a le droit de voir ; le traître n'y est jamais.
+## Propres aux Portes mystère
+- **Partie du modèle seule** : les os Cobblemon sont des `ModelPart` ; `PartImages` masque les autres avec `skipDraw` et doit les remettre ensuite, car le modèle est partagé avec les Pokémon du monde.
+- **Photo hors écran** : utiliser `entityCutout`. `entityCutoutNoCull` donnait un bruit de points.
+- **Secrets** : tout ce qui est envoyé au client peut être lu. Le nom affiché ne part qu'à l'ouverture, mais les indices dessinés ou joués par le client (regard, queue, pieds, ombre, cri) contiennent l'espèce : un client modifié pourrait la lire. Accepté pour une partie entre amis.
+- **Rappel du starter** : Cobblemon affiche « choisis ton starter » en haut à droite tant que l'équipe est vide, pile sur la porte 3. `Board` le coupe pendant une partie.
+- **Titres** : un titre au centre cache le Pokémon révélé ; l'annonce passe au-dessus de la barre d'objets.
 
 ## Français partout
 `en_us.json` contient volontairement les textes français (choix de Yann) : modifier les deux fichiers à la fois.

@@ -182,7 +182,7 @@ public final class GameManager {
     private static void seat(ServerPlayer p, Lane lane) {
         Vec3 at = Plateau.stand(lane.index);
         p.stopRiding();
-        p.teleportTo(level(), at.x, at.y, at.z, 0f, -10f);
+        p.teleportTo(level(), at.x, at.y, at.z, 0f, -4f);
         p.setGameMode(GameType.ADVENTURE);
         p.getFoodData().eat(20, 1f);
         p.setHealth(p.getMaxHealth());
@@ -317,7 +317,10 @@ public final class GameManager {
             Say.titleAll(server, Say.t("swap.done").copy().withStyle(ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD),
                     Say.t("swap.by", (a.wantsSwap ? a : b).name));
             Say.soundAll(server, SoundEvents.ENDERMAN_TELEPORT, 1f);
+            open();
+            return;
         }
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) Say.clearTitle(p);
         open();
     }
 
@@ -363,9 +366,10 @@ public final class GameManager {
                 : door.tier == SpeciesPool.DECENT ? ChatFormatting.YELLOW : ChatFormatting.RED;
         Say.chat(server, Say.t(door.bonus ? "open.chat_bonus" : "open.chat", l.name, name.copy().withStyle(color)));
         if (p == null) return;
-        Say.title(p, name.withStyle(color, ChatFormatting.BOLD),
+        // Au-dessus de la barre d'objets : un titre cacherait le Pokémon.
+        p.displayClientMessage(name.withStyle(color, ChatFormatting.BOLD).append(" · ").append(
                 Say.t(door.bonus ? "open.bonus" : door.tier == SpeciesPool.GEM ? "open.gem"
-                        : door.tier == SpeciesPool.DECENT ? "open.decent" : "open.trap"), 5, 60, 10);
+                        : door.tier == SpeciesPool.DECENT ? "open.decent" : "open.trap")), true);
         Say.sound(p, door.bonus || door.tier == SpeciesPool.GEM ? SoundEvents.UI_TOAST_CHALLENGE_COMPLETE
                 : door.tier == SpeciesPool.DECENT ? SoundEvents.PLAYER_LEVELUP : SoundEvents.VILLAGER_NO, 1f);
     }

@@ -2,6 +2,7 @@ package io.github.yanney.cobblemonmysterydoors.game;
 
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
@@ -26,6 +27,10 @@ public final class Say {
         p.connection.send(new ClientboundSetTitlesAnimationPacket(in, stay, out));
         p.connection.send(new ClientboundSetSubtitleTextPacket(subtitle));
         p.connection.send(new ClientboundSetTitleTextPacket(title));
+    }
+
+    public static void clearTitle(ServerPlayer p) {
+        p.connection.send(new ClientboundClearTitlesPacket(false));
     }
 
     public static void titleAll(MinecraftServer server, Component title, Component subtitle) {

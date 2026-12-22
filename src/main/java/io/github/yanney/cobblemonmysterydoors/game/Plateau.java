@@ -35,15 +35,17 @@ public final class Plateau {
     private static final int DOOR_SPACING = 7;
     /** Distance entre les joueurs et le mur des portes. */
     public static final int WALL_Z = 10;
-    private static final int HALF_WIDTH = 24, FRONT_Z = -8, BACK_Z = 18;
+    private static final int HALF_WIDTH = 24, FRONT_Z = -12, BACK_Z = 18;
     private static final int DOOR_HEIGHT = 5, WALL_HEIGHT = 11, ALCOVE_HEIGHT = 6;
+    /** Place des joueurs, assez loin pour voir les trois portes et leurs écrans d'un coup. */
+    private static final int STAND_Z = -4;
     /** Milieu de l'écran d'indice, au-dessus du sol. */
-    public static final double PANEL_Y = 9.0;
+    public static final double PANEL_Y = 8.3;
 
     private static final int BLOCKS_PER_TICK = 1500;
     private static final String TAG = "cobblemonmysterydoors.display";
     /** Place disponible derrière une porte. */
-    private static final float MAX_WIDTH = 4.2f, MAX_HEIGHT = 4.8f, MIN_HEIGHT = 1.4f;
+    private static final float MAX_WIDTH = 4.2f, MAX_HEIGHT = 4.8f, MIN_HEIGHT = 2.6f;
 
     private static final Deque<Map.Entry<BlockPos, BlockState>> PENDING = new ArrayDeque<>();
 
@@ -62,7 +64,7 @@ public final class Plateau {
 
     public static Vec3 stand(int lane) {
         BlockPos o = origin();
-        return new Vec3(o.getX() + (lane == 0 ? LANE_X : -LANE_X) + 0.5, o.getY() + 1, o.getZ() + 0.5);
+        return new Vec3(o.getX() + (lane == 0 ? LANE_X : -LANE_X) + 0.5, o.getY() + 1, o.getZ() + STAND_Z + 0.5);
     }
 
     /** La porte (ou son écran) que ce joueur regarde, ou -1. */
@@ -111,8 +113,9 @@ public final class Plateau {
                     }
                     for (int y = 1; y <= DOOR_HEIGHT; y++) plan.put(c.offset(dx, y, 0), face(dx, y, false));
                 }
-                plan.put(c.offset(0, ALCOVE_HEIGHT + 1, 3), Blocks.SEA_LANTERN.defaultBlockState());
-                plan.put(c.offset(0, ALCOVE_HEIGHT + 1, 5), Blocks.SEA_LANTERN.defaultBlockState());
+                for (int z = 1; z <= 5; z += 2) {
+                    plan.put(c.offset(0, 5, z), Blocks.LIGHT.defaultBlockState().setValue(LightBlock.LEVEL, 15));
+                }
             }
         }
         PENDING.addAll(plan.entrySet());
@@ -122,12 +125,12 @@ public final class Plateau {
         if (x == 0) return Blocks.POLISHED_BLACKSTONE.defaultBlockState();
         if (z > WALL_Z) return Blocks.DEEPSLATE_TILES.defaultBlockState();
         // Un cercle de Poké Ball sous chaque joueur, rouge à gauche, bleu à droite.
-        int dx = Math.abs(x) - LANE_X;
-        int d2 = dx * dx + z * z;
+        int dx = Math.abs(x) - LANE_X, dz = z - STAND_Z;
+        int d2 = dx * dx + dz * dz;
         BlockState color = (x > 0 ? Blocks.RED_CONCRETE : Blocks.BLUE_CONCRETE).defaultBlockState();
         if (d2 <= 2) return Blocks.WHITE_CONCRETE.defaultBlockState();
-        if (d2 <= 6 || d2 <= 30 && z == 0 || d2 > 22 && d2 <= 30) return Blocks.BLACK_CONCRETE.defaultBlockState();
-        if (d2 <= 22) return z > 0 ? color : Blocks.WHITE_CONCRETE.defaultBlockState();
+        if (d2 <= 6 || d2 <= 30 && dz == 0 || d2 > 22 && d2 <= 30) return Blocks.BLACK_CONCRETE.defaultBlockState();
+        if (d2 <= 22) return dz > 0 ? color : Blocks.WHITE_CONCRETE.defaultBlockState();
         return Blocks.POLISHED_ANDESITE.defaultBlockState();
     }
 
@@ -198,7 +201,7 @@ public final class Plateau {
         copy.setScaleModifier(Math.min(scale, Math.max(1f, MIN_HEIGHT / height)));
         PokemonEntity e = new PokemonEntity(level, copy, CobblemonEntities.POKEMON);
         BlockPos c = door(origin(), lane, door);
-        e.moveTo(c.getX() + 0.5, c.getY() + 1, c.getZ() + 3.7, 180f, 0f);
+        e.moveTo(c.getX() + 0.5, c.getY() + 1, c.getZ() + 3.2, 180f, 0f);
         e.setYHeadRot(180f);
         e.setYBodyRot(180f);
         e.setNoAi(true);

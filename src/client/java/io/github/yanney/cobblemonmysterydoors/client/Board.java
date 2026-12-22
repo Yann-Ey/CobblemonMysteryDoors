@@ -1,5 +1,6 @@
 package io.github.yanney.cobblemonmysterydoors.client;
 
+import com.cobblemon.mod.common.client.CobblemonClient;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueView;
 import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
@@ -32,7 +33,15 @@ final class Board {
             ClueImages.clear();
         }
         board = payload;
+        if (!payload.lanes().isEmpty()) hideStarterReminder();
         left = payload.ticksLeft();
+    }
+
+    /** « Choisis ton starter » de Cobblemon : il cache la porte 3, et on ne choisit pas de starter dans ce mode. */
+    private static void hideStarterReminder() {
+        if (CobblemonClient.INSTANCE.getCheckedStarterScreen()) return;
+        CobblemonClient.INSTANCE.setCheckedStarterScreen(true);
+        Minecraft.getInstance().getToasts().clear();
     }
 
     static void tick() {

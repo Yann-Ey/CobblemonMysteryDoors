@@ -1,28 +1,31 @@
-# Conception — Portes mystère
+# Conception : Portes mystère
 
-Doc complet : https://claude.ai/artifact/Gswe3rWWZZ3Z2RXqQgqGWf — décisions dans `docs/decisions.md`.
+Doc complet : https://claude.ai/artifact/HvSW3CtsoeLFZRfpY7SZ4i. Décisions dans `docs/decisions.md`.
 
 ## En une phrase
-Un cache-cache géant où se faire attraper veut dire un combat Pokémon : le chassé réunit 6 légendaires, la Team Rocket le traque, une seule défaite et c'est fini.
+Trois portes, un seul indice par porte : on compose son équipe à l'aveugle, puis on se bat avec.
 
 ## Déroulé
-1. Trêve de 10 min : starter, équipe, personne ne peut défier.
-2. Les légendaires apparaissent un par un, à 300-600 blocs du chassé : lui le voit 60 s avant les autres (le Braconnier 30 s).
-3. Le traqueur donne sa position toutes les 30 s, plus souvent avec la prime (légendaires détenus) et en direct s'il vole.
-4. Défi à moins de 12 blocs, impossible à refuser ni à fuir. Équipes soignées avant. Gagné : il vole un Pokémon. Perdu : fin.
-5. Mi-partie : un traître (une chance sur deux) et une contre-chasse de 5 min.
-6. 6 légendaires ou fin du temps : stade, niveau 50, chasseurs l'un après l'autre. Soin entre les combats seulement avec les 6.
+1. Le plateau se construit dans le ciel (1000, 120, 0), un couloir de trois portes par joueur.
+2. Réflexion (60 s) : derrière les portes, toujours une pépite, un Pokémon correct et un piège. Tous les indices d'une manche sont du même type.
+3. Fenêtre d'échange (8 s), si un joueur a encore sa perle.
+4. Ouverture : les portes refusées d'abord, celle choisie en dernier.
+5. Résultat (12 s) : le totem permet de changer de porte.
+6. Dernière manche : portes dorées, avec des légendaires.
+7. Préparation (5 min), puis combat au niveau 50 au stade.
 
 ## Architecture (`src/main/java/io/github/yanney/cobblemonmysterydoors`)
 - `config/DoorsConfig` : tout l'équilibrage (`config/cobblemonmysterydoors.json`).
-- `game/GameManager` : phases, chrono, bordure, passage au stade, fin, et `hud()` (ce que chaque joueur a le droit de savoir).
-- `game/Roles` : chassé, chasseurs et pouvoirs. `game/Tracker` : relevés de position.
-- `game/Legends` : tirage, chargement du terrain au loin, apparition, capture. `game/ChaseBattles` : défis et duels. `game/StealMenu` : choix du Pokémon volé.
-- `game/Twists` : traître, contre-chasse, leurre. `game/ArenaBattles`, `game/ArenaStructure` : final et stade.
-- `game/GameEvents` : branchement sur les événements Cobblemon et Fabric. `game/GameSetup` + `client/SetupScreen` : menu.
-- Client : `DoorsHud` (tableau), `LegendBeam` (faisceau), `Heartbeat` (son et voile rouge).
+- `clue/` : les 10 types d'indices. `ClueData` fabrique l'indice d'un Pokémon, `CobblemonFiles` lit les fichiers de Cobblemon, `FrenchNames` compare le nom écrit.
+- `game/GameManager` : phases, chrono, choix, jokers et ce qui est envoyé à chacun.
+- `game/SpeciesPool` : tirage pépite, correct, piège selon les stats de base. `game/Rewards` : le Pokémon donné.
+- `game/Plateau` : décor, portes, Pokémon exposés. `game/FinalBattle`, `game/ArenaStructure` : combat final.
+- Client : `PartImages` photographie une partie du modèle hors écran, `ClueCanvas` dessine un indice, `PanelRenderer` les écrans au-dessus des portes, `DoorScreen` la vue en grand, `SetupScreen` le menu.
+
+## Données (`data/cobblemonmysterydoors/clues`)
+- `parts.json` : Pokémon dont le regard, la queue ou les pieds sont lisibles une fois isolés.
+- `emojis.json`, `trainers.json` : écrits à la main. Images d'emojis copiées par `tools/clues/copy_emojis.py`.
 
 ## Prochaines petites tâches (pour Gemini)
-- Écran de bilan de fin (au lieu du chat).
-- Tenue ou particules « Team Rocket » pour les chasseurs.
-- Musique de tension quand un chasseur est tout près.
+- Plus d'emojis et plus de dresseurs.
+- Porte menteuse (Zoroark).

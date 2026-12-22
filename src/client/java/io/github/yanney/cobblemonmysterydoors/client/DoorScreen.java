@@ -1,6 +1,7 @@
 package io.github.yanney.cobblemonmysterydoors.client;
 
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
+import com.mojang.blaze3d.platform.Lighting;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueView;
 import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
@@ -135,12 +136,14 @@ class DoorScreen extends Screen {
         } else {
             c.clue(d.clue(), x, y, w, room, Board.progress(), crying);
         }
+        Lighting.setupForFlatItems();
         g.flush();
+        Lighting.setupFor3DItems();
         g.pose().popPose();
         Component help = d.extra().isPresent()
                 ? Component.empty().append(d.clue().type().title()).append(" + ").append(d.extra().get().type().title())
                 : d.clue().type().title();
-        g.drawString(font, help, px + 12, py + CLUE_H + 27, McGui.TEXT, false);
+        g.drawString(font, font.plainSubstrByWidth(help.getString(), W / 2 - 24), px + 12, py + CLUE_H + 27, McGui.TEXT, false);
     }
 
     @Override
