@@ -11,7 +11,8 @@ Choix par défaut de Claude (réversibles dans le menu ou la config, à valider 
 - 2026-12-22, Yann : « couleurs inversées, on voit le Pokémon, c'est nul » : seulement un gros zoom, qui s'élargit un peu avec le temps. « L'ombre aussi on reconnaît » : elle reste en gros carrés jusqu'au bout.
 - Couleurs du shiny : une palette, pas le Pokémon entier (trop facile à côté des autres).
 - Nom étranger : allemand, japonais ou coréen. L'anglais est exclu car le pari l'accepte, comme les noms trop proches du français.
-- Musique : le mod n'en contient aucune (droits d'auteur, dépôt public). L'hôte dépose ses .ogg, le serveur les envoie. Moins de 6 musiques : ce type n'est jamais tiré. Manche dorée : que des légendaires.
+- Musique : le mod n'en contient aucune (droits d'auteur, dépôt public). L'hôte dépose ses .ogg, le serveur les envoie. Moins de 6 lieux : ce type n'est jamais tiré.
+- 2026-12-22, Yann : la musique est celle d'un lieu emblématique où le Pokémon apparaît (Ectoplasma : tour de Lavanville). Liste des lieux : `tools/clues/places.py`. Deux portes d'une manche n'ont jamais la même musique.
 - Le regard (deux yeux et un peu de tête) remplace l'œil seul, qui n'était qu'un carré de couleur.
 - Nom deviné : chromatique et IV parfaits ; se tromper ne coûte rien.
 - Un exemplaire de chaque joker par joueur et par partie.

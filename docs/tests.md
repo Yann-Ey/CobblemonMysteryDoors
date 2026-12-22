@@ -18,7 +18,7 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 
 ## Les 8 indices de la 0.3.0 (2026-12-22, un vrai jeu piloté par un script)
 - **OK** : les huit types sur le mur et en grand, textes et images lisibles, menu à 18 cases.
-- **OK** : musique avec des sons d'essai. Les fichiers ne sont que chez l'hôte ; l'enregistrement de la sortie audio du jeu contient bien les trois sons, 12 secondes chacun. « Réécouter » et le deuxième indice marchent pendant la lecture.
+- **OK** : musique avec des sons d'essai. Les fichiers ne sont que chez l'hôte ; l'enregistrement de la sortie audio du jeu contient bien les trois sons, 12 secondes chacun. Un fichier au nom d'un lieu donne bien des Pokémon de ce lieu (0.3.2). « Réécouter » et le deuxième indice marchent pendant la lecture.
 
 ## À voir en jeu (NON TESTÉ)
 - P1. Stade réel (fichier absent du cloud).

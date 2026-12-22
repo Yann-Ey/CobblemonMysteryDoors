@@ -270,12 +270,14 @@ public final class GameManager {
     private static void deal(Clue wanted) {
         boolean golden = golden();
         Clue clue = SpeciesPool.playable(round, golden, wanted, USED, LANES.size()) ? wanted : Clue.SHADOW;
+        Set<Species> heard = new HashSet<>();
         for (Lane l : LANES) {
             l.newRound();
             List<Integer> tiers = new ArrayList<>(List.of(SpeciesPool.GEM, SpeciesPool.DECENT, SpeciesPool.TRAP));
             Collections.shuffle(tiers, random);
             for (int d = 0; d < Plateau.DOORS; d++) {
-                Species s = SpeciesPool.draw(round, golden, tiers.get(d), clue, USED, random);
+                Species s = clue == Clue.MUSIC ? SpeciesPool.drawMusic(round, golden, tiers.get(d), USED, heard, random)
+                        : SpeciesPool.draw(round, golden, tiers.get(d), clue, USED, random);
                 l.doors[d] = new Lane.Door(s, tiers.get(d), ClueData.view(clue, s));
             }
         }

@@ -4,9 +4,11 @@ import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.pokemon.Species;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
+import io.github.yanney.cobblemonmysterydoors.clue.Musics;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -39,8 +41,7 @@ public final class SpeciesPool {
         int[] r = range(round, golden);
         List<Species> out = new ArrayList<>();
         for (Species s : PokemonSpecies.getImplemented()) {
-            // Manche dorée en musique : que des légendaires, ce sont eux qui ont une musique connue.
-            if (used.contains(s) || rare(s) != (golden && (tier == GEM || clue == Clue.MUSIC))) continue;
+            if (used.contains(s) || rare(s) != (golden && tier == GEM)) continue;
             if (DoorsConfig.get().doors.excluded.contains(s.getResourceIdentifier().getPath())) continue;
             int total = total(s);
             if (total >= r[tier * 2] - widen && total <= r[tier * 2 + 1] + widen && ClueData.available(clue, s)) out.add(s);
@@ -51,12 +52,28 @@ public final class SpeciesPool {
     /** Assez de Pokémon différents pour cet indice, à cette manche. */
     static boolean playable(int round, boolean golden, Clue clue, Set<Species> used, int players) {
         // L'hôte n'a que quelques musiques : une par porte suffit, quelle que soit la force des Pokémon.
-        if (clue == Clue.MUSIC) return candidates(round, golden, GEM, clue, used, ANY).size() >= players * Plateau.DOORS;
+        if (clue == Clue.MUSIC) {
+            int common = Musics.different(candidates(round, golden, TRAP, clue, used, ANY));
+            if (!golden) return common >= players * Plateau.DOORS;
+            return common >= players * (Plateau.DOORS - 1)
+                    && Musics.different(candidates(round, true, GEM, clue, used, ANY)) >= players;
+        }
         for (int tier = GEM; tier <= TRAP; tier++) {
             // Au moins le double du nécessaire, pour que les parties ne se ressemblent pas.
             if (candidates(round, golden, tier, clue, used, 0).size() < players * 2) return false;
         }
         return true;
+    }
+
+    /** Tire une espèce dont la musique n'a pas encore été entendue pendant la manche, si c'est possible. */
+    static Species drawMusic(int round, boolean golden, int tier, Set<Species> used, Set<Species> heard, Random random) {
+        Set<Species> closed = new HashSet<>(used);
+        closed.addAll(heard);
+        if (candidates(round, golden, tier, Clue.MUSIC, closed, ANY).isEmpty()) closed = new HashSet<>(used);
+        Species s = draw(round, golden, tier, Clue.MUSIC, closed, random);
+        used.add(s);
+        heard.addAll(Musics.sharing(s));
+        return s;
     }
 
     /** Tire une espèce et la marque comme utilisée. */

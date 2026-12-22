@@ -29,4 +29,4 @@ Règles : `AGENTS.md`. Conception : `docs/conception.md`. Images et licences : `
 
 ## Indice en musique
 
-Le mod ne contient aucune musique. Celui qui héberge la partie en dépose dans `config/cobblemonmysterydoors/musiques` : un fichier `.ogg` (Vorbis, 1 Mo au maximum) par Pokémon, avec son nom français ou anglais (`Ectoplasma.ogg`). Le jeu joue les 12 premières secondes. Il en faut au moins 6, sinon cet indice n'est pas tiré. L'autre joueur n'a rien à installer.
+La musique est celle d'un lieu emblématique où l'on trouve le Pokémon : la tour de Lavanville pour Ectoplasma. Le mod n'en contient aucune. Celui qui héberge la partie les dépose dans `config/cobblemonmysterydoors/musiques` : un fichier `.ogg` (Vorbis, 1 Mo au maximum) par lieu, comme `Tour Lavanville.ogg`. Le fichier `LISEZMOI.txt` du dossier donne la liste des lieux et de leurs Pokémon. Il en faut au moins 6, sinon cet indice n'est pas tiré. L'autre joueur n'a rien à installer.

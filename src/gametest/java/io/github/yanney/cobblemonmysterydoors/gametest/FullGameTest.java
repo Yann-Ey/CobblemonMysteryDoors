@@ -186,7 +186,7 @@ public class FullGameTest implements FabricGameTest {
     /** Les fichiers déposés par l'hôte deviennent des indices ; les autres sont signalés. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "musiques")
     public void hostMusicsBecomeClues(GameTestHelper helper) throws IOException {
-        List<String> good = List.of("Dracaufeu.ogg", "eevee.ogg"), bad = List.of("pikachu.mp3", "personne.ogg", "Mew.ogg");
+        List<String> good = List.of("lavanville.ogg", "Mont Selenite.ogg", "eevee.ogg", "Ectoplasma.ogg"), bad = List.of("pikachu.mp3", "personne.ogg", "Mew.ogg");
         try (InputStream in = getClass().getResourceAsStream("/musiques/note.ogg")) {
             byte[] note = in.readAllBytes();
             Files.createDirectories(Musics.folder());
@@ -198,6 +198,9 @@ public class FullGameTest implements FabricGameTest {
             helper.assertTrue(Musics.refused().size() == bad.size(), "fichiers refusés : " + Musics.refused());
             helper.assertTrue(ClueData.available(Clue.MUSIC, eevee), "Évoli a une musique");
             helper.assertFalse(ClueData.available(Clue.MUSIC, PokemonSpecies.getByName("mew")), "faux fichier refusé");
+            helper.assertTrue(ClueData.available(Clue.MUSIC, PokemonSpecies.getByName("haunter")), "Spectrum vit à Lavanville");
+            helper.assertTrue(Musics.sharing(PokemonSpecies.getByName("gastly")).contains(PokemonSpecies.getByName("marowak")), "même lieu, même musique");
+            helper.assertTrue(Musics.sharing(PokemonSpecies.getByName("gengar")).size() == 1, "le fichier du Pokémon passe avant celui du lieu");
             String token = ClueData.view(Clue.MUSIC, eevee).keys().get(0);
             helper.assertTrue(Arrays.equals(note, Musics.bytes(token)), "fichier envoyé tel quel");
         } finally {
