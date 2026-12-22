@@ -18,3 +18,6 @@ Choix par défaut de Claude (réversibles dans le menu ou la config, à valider 
 - Un exemplaire de chaque joker par joueur et par partie.
 - Dernière manche : portes dorées, légendaires.
 - Monaflèmit et Regigigas sont exclus du tirage.
+- La touche de combat de Cobblemon (R) est libérée toute seule au lancement : les raccourcis d'autres mods (Iris, JEI…) restés par défaut dessus sont retirés.
+- Partie gardée dans `<monde>/cobblemonmysterydoors/partie.json` (au début de chaque manche ; une manche coupée est rejouée avec d'autres portes et ses jokers rendus). Au retour, elle attend en pause que tout le monde soit là ; `/portes resume` repart sans attendre. `/portes stop` l'efface.
+- Le stade est lu en arrière-plan avec `ArenaFile`, sans tout garder en objets : `NbtIo.readCompressed` faisait planter le jeu à 2,5 Go de mémoire.

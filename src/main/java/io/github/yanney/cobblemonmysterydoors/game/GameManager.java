@@ -1,8 +1,13 @@
 package io.github.yanney.cobblemonmysterydoors.game;
 
 import com.cobblemon.mod.common.CobblemonItems;
+import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
@@ -31,6 +36,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -58,6 +64,7 @@ public final class GameManager {
     private static final int STEP_TICKS = 5;
     /** Résultat plus court quand plus personne ne peut utiliser de seconde chance. */
     private static final int SHORT_RESULT_TICKS = 100;
+    private static final Gson GSON = new Gson();
 
     /** D'où vient un joueur, pour l'y ramener. */
     private record Origin(ResourceKey<Level> level, Vec3 at, GameType mode) {}
@@ -74,6 +81,9 @@ public final class GameManager {
     private static Long forcedSeed;
     private static UUID lastWinner;
     private static boolean lastFinished;
+    private static boolean arenaPrepared;
+    /** Partie coupée puis reprise : true si elle en était à la préparation ou au stade, null si ce n'est pas une reprise. */
+    private static Boolean resumedAtPrep;
 
     private GameManager() {}
 
@@ -161,6 +171,8 @@ public final class GameManager {
         }
         Plateau.startBuilding(level());
         enter(Phase.BUILD, 0);
+        SavedGame.remember(srv);
+        save(false);
         CobblemonMysteryDoors.LOGGER.info("Partie lancée : graine {}, indices {}", seed, clues);
         warnIfArenaMissing();
         return true;
@@ -215,15 +227,22 @@ public final class GameManager {
 
     public static void tick(MinecraftServer srv) {
         if (phase == Phase.NONE) return;
+        if (SavedGame.paused()) {
+            if (SavedGame.everyoneBack(srv)) resume(srv);
+            return;
+        }
         if (phase == Phase.BUILD) {
             Plateau.tickBuilding(level());
-            if (!Plateau.building()) intro();
+            if (Plateau.building()) return;
+            if (resumedAtPrep == null) intro();
+            else continueGame();
             return;
         }
         if (phase == Phase.STADIUM) {
             FinalBattle.tick(srv);
             return;
         }
+        if (phase == Phase.PREP && !arenaPrepared && LANES.size() == 2) arenaPrepared = ArenaStructure.startWhenLoaded(server);
         if (phase == Phase.OPEN) tickOpening(total - left);
         if (phase == Phase.THINK && left <= 100 && left % 20 == 0) Say.soundAll(srv, SoundEvents.NOTE_BLOCK_HAT, 1.5f);
         if (left-- > 0) return;
@@ -263,6 +282,7 @@ public final class GameManager {
     }
 
     private static void newRound() {
+        save(false);
         round++;
         deal(clues.get(round));
     }
@@ -400,7 +420,7 @@ public final class GameManager {
             deliver(l);
         }
         if (round + 1 < clues.size()) newRound();
-        else prepare();
+        else prepare(false);
     }
 
     /** Remet au joueur les Pokémon gagnés qu'il n'a pas encore (il a pu être déconnecté à l'ouverture). */
@@ -519,19 +539,19 @@ public final class GameManager {
 
     // ---------------------------------------------------------------- préparation et stade
 
-    private static void prepare() {
+    private static void prepare(boolean resumed) {
+        if (!resumed) save(true);
         enter(Phase.PREP, DoorsConfig.get().game.prepSeconds * 20);
         refreshTools();
         Say.titleAll(server, Say.t("prep.title").copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD), Say.t("prep.subtitle"));
         prepHelp();
         Say.soundAll(server, SoundEvents.PLAYER_LEVELUP, 0.8f);
-        if (DoorsConfig.get().game.giveItems) {
+        if (!resumed && DoorsConfig.get().game.giveItems) {
             for (Lane l : LANES) {
                 ServerPlayer p = online(l.index);
                 if (p != null) giveItems(p);
             }
         }
-        if (LANES.size() == 2) ArenaStructure.start(server);
     }
 
     /** Les touches utiles, telles que chaque joueur les a réglées. */
@@ -563,7 +583,8 @@ public final class GameManager {
             left = 20;
             return;
         }
-        ArenaStructure.finishNow();
+        if (arenaPrepared) ArenaStructure.finishNow();
+        else ArenaStructure.prepare(server);
         DoorsConfig.GameSettings cfg = DoorsConfig.get().game;
         ServerLevel level = level();
         Vec3 center = Vec3.atBottomCenterOf(Plateau.origin().above()).add(0, 0, -5);
@@ -579,6 +600,7 @@ public final class GameManager {
             }
         }
         ArenaStructure.reset();
+        arenaPrepared = false;
         enter(Phase.STADIUM, 0);
         refreshTools();
         for (Lane l : LANES) {
@@ -639,11 +661,113 @@ public final class GameManager {
         return out.withStyle(ChatFormatting.WHITE);
     }
 
-    /** Arrête tout sans annonce et rend aux joueurs leur mode de jeu (et leur place, s'ils étaient sur le plateau). */
+    /** Arrête tout sans annonce ; la partie ne reviendra pas au prochain lancement du monde. */
     public static void stop(MinecraftServer srv) {
         if (phase == Phase.NONE) return;
+        reset(srv);
+        SavedGame.delete(srv);
+    }
+
+    /** Le monde se ferme : la partie, écrite au début de chaque manche, est gardée pour le prochain lancement. */
+    public static void shutdown(MinecraftServer srv) {
+        if (phase != Phase.NONE) reset(srv);
+    }
+
+    /** Note la partie telle qu'elle est entre deux manches : une manche coupée est rejouée avec d'autres portes. */
+    private static void save(boolean prep) {
+        JsonObject state = new JsonObject();
+        state.addProperty("prep", prep);
+        state.addProperty("round", round);
+        state.add("clues", GSON.toJsonTree(clues));
+        state.add("used", ids(USED));
+        JsonArray lanes = new JsonArray();
+        for (Lane l : LANES) lanes.add(l.save(server.registryAccess()));
+        state.add("lanes", lanes);
+        JsonObject origins = new JsonObject();
+        ORIGINS.forEach((id, o) -> {
+            JsonObject at = new JsonObject();
+            at.addProperty("level", o.level.location().toString());
+            at.addProperty("x", o.at.x);
+            at.addProperty("y", o.at.y);
+            at.addProperty("z", o.at.z);
+            at.addProperty("mode", o.mode.getName());
+            origins.add(id.toString(), at);
+        });
+        state.add("origins", origins);
+        SavedGame.write(server, state);
+    }
+
+    static JsonArray ids(Collection<Species> species) {
+        JsonArray list = new JsonArray();
+        for (Species s : species) list.add(s.getResourceIdentifier().toString());
+        return list;
+    }
+
+    static List<Species> species(JsonArray ids) {
+        List<Species> list = new ArrayList<>();
+        for (JsonElement id : ids) {
+            Species s = PokemonSpecies.getByIdentifier(ResourceLocation.parse(id.getAsString()));
+            if (s != null) list.add(s);
+        }
+        return list;
+    }
+
+    /** Au lancement du monde : retrouve la partie coupée, en pause jusqu'au retour des joueurs. */
+    public static void restore(MinecraftServer srv) {
+        JsonObject state = SavedGame.read(srv);
+        if (state == null) return;
+        server = srv;
+        random = new Random();
+        lastWinner = null;
+        lastFinished = false;
+        Musics.reload();
+        resumedAtPrep = state.get("prep").getAsBoolean();
+        round = state.get("round").getAsInt();
+        clues = List.of(GSON.fromJson(state.get("clues"), Clue[].class));
+        USED.clear();
+        USED.addAll(species(state.getAsJsonArray("used")));
+        for (JsonElement l : state.getAsJsonArray("lanes")) LANES.add(Lane.load(LANES.size(), l.getAsJsonObject(), srv.registryAccess()));
+        ORIGINS.clear();
+        state.getAsJsonObject("origins").entrySet().forEach(e -> {
+            JsonObject at = e.getValue().getAsJsonObject();
+            ORIGINS.put(UUID.fromString(e.getKey()), new Origin(
+                    ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(at.get("level").getAsString())),
+                    new Vec3(at.get("x").getAsDouble(), at.get("y").getAsDouble(), at.get("z").getAsDouble()),
+                    GameType.byName(at.get("mode").getAsString())));
+        });
+        phase = Phase.BUILD;
+        CobblemonMysteryDoors.LOGGER.info("Partie en cours retrouvée, manche {}, en attente des joueurs", round + 2);
+    }
+
+    /** Repart sans attendre les absents ; false si aucune partie n'est en pause. */
+    public static boolean resume(MinecraftServer srv) {
+        if (!running() || !SavedGame.unpause(srv)) return false;
+        Plateau.startBuilding(level());
+        return true;
+    }
+
+    /** Le plateau est prêt : rejoue la manche coupée, ou revient à la préparation. */
+    private static void continueGame() {
+        boolean prep = resumedAtPrep;
+        resumedAtPrep = null;
+        for (Lane l : LANES) {
+            ServerPlayer p = online(l.index);
+            if (p == null) continue;
+            seat(p, l);
+            deliver(l);
+        }
+        if (prep) prepare(true);
+        else newRound();
+    }
+
+    /** Vide la partie et rend aux joueurs leur mode de jeu (et leur place, s'ils étaient sur le plateau). */
+    private static void reset(MinecraftServer srv) {
         boolean onPlateau = phase != Phase.STADIUM && phase != Phase.BUILD;
         phase = Phase.NONE;
+        SavedGame.clear();
+        resumedAtPrep = null;
+        arenaPrepared = false;
+        ArenaStructure.cancelLoading();
         Plateau.stopBuilding();
         Plateau.clearDisplays(level());
         FinalBattle.reset();
