@@ -52,6 +52,11 @@ public final class DoorsCommands {
                                 .then(Commands.argument("joueur2", EntityArgument.player()).executes(ctx -> start(ctx.getSource(),
                                         Stream.of(EntityArgument.getPlayer(ctx, "joueur1"), EntityArgument.getPlayer(ctx, "joueur2"))
                                                 .distinct().toList())))))
+                .then(Commands.literal("resume").executes(ctx -> {
+                    if (GameManager.resume(ctx.getSource().getServer())) return 1;
+                    ctx.getSource().sendFailure(Component.translatable("game.cobblemonmysterydoors.not_paused"));
+                    return 0;
+                }))
                 .then(Commands.literal("stop").executes(ctx -> {
                     GameManager.stop(ctx.getSource().getServer());
                     ctx.getSource().sendSuccess(() -> Say.t("game.stopped"), true);

@@ -51,6 +51,60 @@ import java.util.UUID;
 public class FullGameTest implements FabricGameTest {
     private static final int MAX_TICKS = 300000;
 
+    /** Le monde se ferme pendant la deuxième manche : au retour elle est rejouée, sans rien perdre de la première. */
+    @GameTest(template = EMPTY_STRUCTURE, batch = "reprise", timeoutTicks = 6000)
+    public void gameSurvivesRestart(GameTestHelper helper) {
+        setup();
+        DoorsConfig.get().doors.rounds = 2;
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer red = join(helper, "Rouge"), blue = join(helper, "Bleu");
+        Vec3 home = red.position();
+        helper.assertTrue(GameManager.start(server, List.of(red, blue)), "la partie doit démarrer");
+        int[] step = new int[1];
+        Pokemon[] won = new Pokemon[1];
+        helper.onEachTick(() -> {
+            for (ServerPlayer p : List.of(red, blue)) p.serverLevel().getChunkSource().move(p);
+            if (step[0] == 0 && GameManager.phase() == Phase.THINK && GameManager.round() == 0) {
+                step[0] = 1;
+                helper.assertTrue(GameManager.useSecondClue(red, 1), "joker dépensé");
+            } else if (step[0] == 1 && GameManager.phase() == Phase.THINK && GameManager.round() == 1) {
+                step[0] = 2;
+                won[0] = GameManager.lane(red).team().get(0);
+                helper.assertTrue(GameManager.useSecondClue(blue, 1), "joker dépensé dans la manche coupée");
+                GameManager.shutdown(server);
+                helper.assertFalse(GameManager.running(), "rien ne tourne une fois le monde fermé");
+                helper.assertTrue(red.gameMode.getGameModeForPlayer() == GameType.SURVIVAL, "mode de jeu rendu");
+                // Un plantage peut aussi faire perdre le Pokémon : il est redonné.
+                Parties.of(red).remove(won[0]);
+                GameManager.restore(server);
+                helper.assertTrue(GameManager.phase() == Phase.BUILD, "en pause");
+                helper.assertTrue(GameManager.resume(server), "reprise");
+            } else if (step[0] == 2 && GameManager.phase() == Phase.THINK) {
+                step[0] = 3;
+                helper.assertTrue(GameManager.round() == 1, "la manche coupée est rejouée");
+                helper.assertFalse(GameManager.lane(red).jokers().contains(Tool.SECOND_CLUE), "joker de la première manche dépensé");
+                helper.assertTrue(GameManager.lane(blue).jokers().contains(Tool.SECOND_CLUE), "joker de la manche coupée rendu");
+                helper.assertTrue(Parties.list(red).stream().anyMatch(p -> p.getUuid().equals(won[0].getUuid())), "Pokémon gagné retrouvé");
+            } else if (step[0] == 3 && GameManager.phase() == Phase.PREP) {
+                step[0] = 4;
+                GameManager.shutdown(server);
+                GameManager.restore(server);
+                GameManager.resume(server);
+            } else if (step[0] == 4 && GameManager.phase() == Phase.PREP) {
+                step[0] = 5;
+                helper.assertTrue(Parties.list(red).size() == 2, "deux Pokémon, sans doublon");
+                GameManager.stop(server);
+                helper.assertTrue(red.position().distanceTo(home) < 2, "retour au point de départ");
+                GameManager.restore(server);
+                helper.assertFalse(GameManager.running(), "une partie arrêtée ne revient pas");
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(step[0] == 5, "étape " + step[0]);
+            leave(server, red, blue);
+        });
+    }
+
     /** Six manches à deux, avec les trois jokers et un nom deviné, puis le combat final. */
     @GameTest(template = EMPTY_STRUCTURE, batch = "duel", timeoutTicks = MAX_TICKS)
     public void sixDoorsThenTheFinalBattle(GameTestHelper helper) {

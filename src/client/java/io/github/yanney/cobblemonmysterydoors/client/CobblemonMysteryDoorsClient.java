@@ -24,6 +24,7 @@ public class CobblemonMysteryDoorsClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        BattleKey.register();
         // Fabric appelle ces récepteurs sur le fil de rendu.
         ClientPlayNetworking.registerGlobalReceiver(OpenSetupPayload.TYPE,
                 (payload, context) -> context.client().setScreen(new SetupScreen(payload)));

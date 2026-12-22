@@ -1,7 +1,12 @@
 package io.github.yanney.cobblemonmysterydoors.game;
 
+import net.minecraft.core.RegistryAccess;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.Species;
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueView;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 
@@ -55,6 +60,31 @@ public final class Lane {
         if (cfg.secondClue) jokers.add(Tool.SECOND_CLUE);
         if (cfg.swap) jokers.add(Tool.SWAP);
         if (cfg.secondChance) jokers.add(Tool.SECOND_CHANCE);
+    }
+
+    JsonObject save(RegistryAccess registries) {
+        JsonObject o = new JsonObject();
+        o.addProperty("player", player.toString());
+        o.addProperty("name", name);
+        o.add("jokers", new Gson().toJsonTree(jokers));
+        JsonArray pokemon = new JsonArray();
+        for (Pokemon p : team) pokemon.add(p.saveToJSON(registries, new JsonObject()));
+        o.add("team", pokemon);
+        o.add("missed", GameManager.ids(missed));
+        o.addProperty("goodGuesses", goodGuesses);
+        return o;
+    }
+
+    static Lane load(int index, JsonObject o, RegistryAccess registries) {
+        Lane lane = new Lane(index, UUID.fromString(o.get("player").getAsString()), o.get("name").getAsString());
+        lane.jokers.clear();
+        lane.jokers.addAll(List.of(new Gson().fromJson(o.get("jokers"), Tool[].class)));
+        for (JsonElement p : o.getAsJsonArray("team")) {
+            lane.team.add(Pokemon.Companion.loadFromJSON(registries, p.getAsJsonObject()));
+        }
+        lane.missed.addAll(GameManager.species(o.getAsJsonArray("missed")));
+        lane.goodGuesses = o.get("goodGuesses").getAsInt();
+        return lane;
     }
 
     void newRound() {
