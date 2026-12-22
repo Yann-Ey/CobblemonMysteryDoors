@@ -6,6 +6,7 @@ import com.cobblemon.mod.common.pokemon.Species;
 import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
 import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueData;
+import io.github.yanney.cobblemonmysterydoors.clue.Musics;
 import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
@@ -150,6 +151,7 @@ public final class GameManager {
         lastWinner = null;
         lastFinished = false;
         round = -1;
+        Musics.reload();
         clues = SpeciesPool.drawClues(cfg().rounds, cfg().goldenDoor, players.size(), random);
         for (ServerPlayer p : players) {
             LANES.add(new Lane(LANES.size(), p.getUUID(), p.getGameProfile().getName()));

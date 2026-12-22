@@ -16,7 +16,13 @@ Règle : un test est **OK** seulement avec une preuve (capture d'écran ou ligne
 - **OK** : le vrai jar avec Sodium, Iris et le shader Complementary Reimagined (écrans et indices lisibles).
 - **OK** : menu en stand, enseignes, manches et chrono, jokers restants, notifications, touche H, sur une partie de 3 manches jouée jusqu'à la victoire (sans shader).
 
+## Les 8 indices de la 0.3.0 (2026-12-22, un vrai jeu piloté par un script)
+- **OK** : les huit types sur le mur et en grand, textes et images lisibles, menu à 18 cases.
+- **OK** : musique avec des sons d'essai. Les fichiers ne sont que chez l'hôte ; l'enregistrement de la sortie audio du jeu contient bien les trois sons, 12 secondes chacun. « Réécouter » et le deuxième indice marchent pendant la lecture.
+
 ## À voir en jeu (NON TESTÉ)
 - P1. Stade réel (fichier absent du cloud).
 - P2. Volume et rythme des sons à l'oreille.
 - P3. Difficulté des indices et plaisir de jeu entre deux vraies personnes.
+- P4. De vraies musiques, et leur envoi à un ami par Internet.
+- P5. Donner un objet à tenir pendant la préparation.

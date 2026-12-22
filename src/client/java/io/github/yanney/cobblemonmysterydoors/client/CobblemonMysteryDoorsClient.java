@@ -3,6 +3,7 @@ package io.github.yanney.cobblemonmysterydoors.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
 import io.github.yanney.cobblemonmysterydoors.network.HudPayload;
+import io.github.yanney.cobblemonmysterydoors.network.MusicPayload;
 import io.github.yanney.cobblemonmysterydoors.network.NoticePayload;
 import io.github.yanney.cobblemonmysterydoors.network.OpenDoorPayload;
 import io.github.yanney.cobblemonmysterydoors.network.OpenSetupPayload;
@@ -33,6 +34,7 @@ public class CobblemonMysteryDoorsClient implements ClientModInitializer {
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) -> GameHud.receive(payload));
         ClientPlayNetworking.registerGlobalReceiver(NoticePayload.TYPE, (payload, context) -> GameHud.receive(payload));
         ClientPlayNetworking.registerGlobalReceiver(SignPayload.TYPE, (payload, context) -> GameHud.receive(payload));
+        ClientPlayNetworking.registerGlobalReceiver(MusicPayload.TYPE, (payload, context) -> MusicClip.receive(payload));
         KeyBindingHelper.registerKeyBinding(HUD_KEY);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             Board.tick();

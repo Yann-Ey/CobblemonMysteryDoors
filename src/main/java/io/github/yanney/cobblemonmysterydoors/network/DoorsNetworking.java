@@ -1,5 +1,6 @@
 package io.github.yanney.cobblemonmysterydoors.network;
 
+import io.github.yanney.cobblemonmysterydoors.clue.Musics;
 import io.github.yanney.cobblemonmysterydoors.game.GameManager;
 import io.github.yanney.cobblemonmysterydoors.game.GameSetup;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -18,6 +19,8 @@ public final class DoorsNetworking {
         PayloadTypeRegistry.playS2C().register(HudPayload.TYPE, HudPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(NoticePayload.TYPE, NoticePayload.CODEC);
         PayloadTypeRegistry.playS2C().register(SignPayload.TYPE, SignPayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(MusicPayload.TYPE, MusicPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(MusicRequestPayload.TYPE, MusicRequestPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(StartGamePayload.TYPE, StartGamePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(PickPayload.TYPE, PickPayload.CODEC);
         // Fabric appelle ces récepteurs sur le fil du serveur.
@@ -26,6 +29,10 @@ public final class DoorsNetworking {
         ServerPlayNetworking.registerGlobalReceiver(PickPayload.TYPE, (payload, context) -> {
             if (payload.secondClue()) GameManager.useSecondClue(context.player(), payload.door());
             else GameManager.pick(context.player(), payload.door(), payload.guess());
+        });
+        ServerPlayNetworking.registerGlobalReceiver(MusicRequestPayload.TYPE, (payload, context) -> {
+            byte[] data = Musics.bytes(payload.token());
+            if (data != null) send(context.player(), new MusicPayload(payload.token(), data));
         });
     }
 

@@ -8,6 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,9 @@ final class ClueImages {
 
     /** Largeur en pixels de la silhouette à chaque étape : de quelques gros carrés à une forme nette. */
     private static final int[] SHADOW_STEPS = {3, 4, 5, 7, 9, 12, 16, 24, 40, 96};
+    /** Palette du chromatique : nombre de couleurs, écart minimal entre deux, part minimale du corps. */
+    private static final int SWATCHES = 5, SWATCH_DISTANCE = 110;
+    private static final float SWATCH_MIN = 0.03f;
     private static final int SHADOW_COLOR = 0xFF140A10;
 
     private static final Map<String, List<Image>> CACHE = new HashMap<>();
@@ -48,12 +52,18 @@ final class ClueImages {
         };
         NativeImage photo;
         try {
-            photo = PartImages.take(ResourceLocation.parse(clue.species()), Set.of(), part);
+            photo = PartImages.take(ResourceLocation.parse(clue.species()), clue.type() == Clue.SHINY ? Set.of("shiny") : Set.of(), part);
         } catch (Exception e) {
             CobblemonMysteryDoors.LOGGER.error("Photo impossible : {} de {}", part, clue.species(), e);
             return List.of();
         }
         if (photo == null) return List.of();
+        if (clue.type() == Clue.INVERTED) invert(photo);
+        if (clue.type() == Clue.SHINY) {
+            Image palette = upload(palette(photo));
+            photo.close();
+            return List.of(palette);
+        }
         if (clue.type() != Clue.SHADOW) return List.of(upload(photo));
         List<Image> steps = java.util.Arrays.stream(SHADOW_STEPS).mapToObj(w -> upload(shadow(photo, w))).toList();
         photo.close();
@@ -79,6 +89,55 @@ final class ClueImages {
             }
         }
         return out;
+    }
+
+    private static void invert(NativeImage image) {
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) image.setPixelRGBA(x, y, image.getPixelRGBA(x, y) ^ 0xFFFFFF);
+        }
+    }
+
+    /** Les couleurs dominantes de la photo, en bandes d'autant plus larges que la couleur est présente. */
+    private static NativeImage palette(NativeImage photo) {
+        Map<Integer, Integer> counts = new HashMap<>();
+        for (int y = 0; y < photo.getHeight(); y++) {
+            for (int x = 0; x < photo.getWidth(); x++) {
+                int c = photo.getPixelRGBA(x, y);
+                if ((c >>> 24) > 127) counts.merge(c & 0xF8F8F8, 1, Integer::sum);
+            }
+        }
+        List<Integer> colors = new ArrayList<>();
+        List<Integer> weights = new ArrayList<>();
+        counts.entrySet().stream().sorted(Map.Entry.<Integer, Integer>comparingByValue().reversed()).forEach(e -> {
+            int nearest = -1;
+            for (int i = 0; i < colors.size(); i++) {
+                if (nearest < 0 || distance(e.getKey(), colors.get(i)) < distance(e.getKey(), colors.get(nearest))) nearest = i;
+            }
+            if (nearest < 0 || colors.size() < SWATCHES && distance(e.getKey(), colors.get(nearest)) > SWATCH_DISTANCE) {
+                colors.add(e.getKey());
+                weights.add(e.getValue());
+            } else weights.set(nearest, weights.get(nearest) + e.getValue());
+        });
+        int total = weights.stream().mapToInt(Integer::intValue).sum();
+        for (int i = colors.size() - 1; i > 0; i--) {
+            if (weights.get(i) >= total * SWATCH_MIN) continue;
+            colors.remove(i);
+            weights.remove(i);
+        }
+        int[] widths = weights.stream().mapToInt(w -> 14 + w * 60 / total).toArray();
+        NativeImage out = new NativeImage(java.util.Arrays.stream(widths).sum() + 2 * (widths.length - 1), 44, true);
+        int left = 0;
+        for (int i = 0; i < widths.length; i++) {
+            out.fillRect(left, 0, widths[i], out.getHeight(), colors.get(i) | 0xFF000000);
+            left += widths[i] + 2;
+        }
+        return out;
+    }
+
+    private static int distance(int a, int b) {
+        int d = 0;
+        for (int shift = 0; shift < 24; shift += 8) d += Math.abs((a >> shift & 255) - (b >> shift & 255));
+        return d;
     }
 
     private static Image upload(NativeImage image) {

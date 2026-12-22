@@ -106,7 +106,7 @@ final class ClueCanvas {
                     image(ClueImages.emoji(keys.get(i)), left + i * size + gap / 2, y + (h - size) / 2 + gap / 2, size - gap, size - gap);
                 }
             }
-            case EYES, TAIL, FEET, SHADOW -> {
+            case EYES, TAIL, FEET, SHADOW, SHINY, INVERTED -> {
                 if (clue.type() == Clue.SHADOW) {
                     // Une silhouette noire a besoin d'un fond clair.
                     fill(x, y, w, h, 0xFFE8D9A8);
@@ -136,7 +136,28 @@ final class ClueCanvas {
                 float left = x + (w - stacks.size() * size) / 2;
                 for (int i = 0; i < stacks.size(); i++) item(stacks.get(i), left + (i + 0.5f) * size, y + h / 2, size * 0.85f);
             }
-            case TRAINER, MOVE -> {
+            case MUSIC -> {
+                // Croche et ondes, allumées pendant que la musique est jouée.
+                float u = h / 16, cx = x + w / 2, cy = y + h / 2;
+                fill(cx - 7 * u, cy + 2 * u, 4 * u, 3 * u, WHITE);
+                fill(cx - 4 * u, cy - 6 * u, u, 9 * u, WHITE);
+                fill(cx - 3 * u, cy - 6 * u, 2 * u, 2 * u, WHITE);
+                fill(cx - u, cy - 4 * u, u, 2 * u, WHITE);
+                float[] bars = {4, 8, 6, 9, 3};
+                for (int i = 0; i < bars.length; i++) {
+                    fill(cx + (2 + 1.5f * i) * u, cy + (4 - bars[i]) * u, u, bars[i] * u, crying ? GOLD : 0xFF56617A);
+                }
+            }
+            case MOVESET -> {
+                float row = h / clue.lines().size();
+                for (int i = 0; i < clue.lines().size(); i++) text(clue.lines().get(i), x, y + i * row, w, row, 2f, WHITE);
+            }
+            case ABILITY -> {
+                text(clue.lines().get(0), x, y, w, h * 0.38f, 2.5f, WHITE);
+                text(clue.lines().get(1), x, y + h * 0.4f, w, h * 0.58f, 1.1f, SOFT);
+            }
+            case CATEGORY -> text(clue.lines().get(0), x, y, w, h, 3f, WHITE);
+            case TRAINER, MOVE, LANGUAGE, NUMBER -> {
                 text(clue.lines().get(0), x, y + h * 0.1f, w, h * 0.45f, 3f, WHITE);
                 text(clue.lines().get(1), x, y + h * 0.58f, w, h * 0.32f, 1.5f, SOFT);
             }

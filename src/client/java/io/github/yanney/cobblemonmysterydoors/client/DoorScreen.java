@@ -2,7 +2,6 @@ package io.github.yanney.cobblemonmysterydoors.client;
 
 import com.cobblemon.mod.common.api.pokemon.PokemonSpecies;
 import com.mojang.blaze3d.platform.Lighting;
-import io.github.yanney.cobblemonmysterydoors.clue.Clue;
 import io.github.yanney.cobblemonmysterydoors.clue.ClueView;
 import io.github.yanney.cobblemonmysterydoors.clue.FrenchNames;
 import io.github.yanney.cobblemonmysterydoors.network.BoardPayload;
@@ -86,22 +85,22 @@ class DoorScreen extends Screen {
         onClose();
     }
 
-    private ClueView cry() {
+    private ClueView sound() {
         BoardPayload.DoorView d = Board.mine(door);
         if (d == null) return null;
-        if (d.clue().type() == Clue.CRY) return d.clue();
-        return d.extra().filter(e -> e.type() == Clue.CRY).orElse(null);
+        if (d.clue().type().sound()) return d.clue();
+        return d.extra().filter(e -> e.type().sound()).orElse(null);
     }
 
     private void replay() {
-        ClueView c = cry();
-        if (c != null) Board.cry(door, c);
+        ClueView c = sound();
+        if (c != null) Board.replay(door, c);
     }
 
     private void refresh() {
         BoardPayload.DoorView d = Board.mine(door);
         secondClue.active = Board.get().secondClue() && d != null && d.extra().isEmpty();
-        replay.visible = cry() != null;
+        replay.visible = sound() != null;
     }
 
     @Override
@@ -129,7 +128,7 @@ class DoorScreen extends Screen {
         ClueCanvas c = new ClueCanvas(g.pose(), g.bufferSource());
         int x = px + 14, y = py + 24, w = W - 28, h = CLUE_H - 4;
         // Place du bouton « réécouter » sous le haut-parleur.
-        int room = cry() == null ? h : h - 22;
+        int room = sound() == null ? h : h - 22;
         boolean crying = Board.crying(Board.get().lane(), door);
         if (d.extra().isPresent()) {
             c.clue(d.clue(), x, y, w / 2f - 3, room, Board.progress(), crying);
