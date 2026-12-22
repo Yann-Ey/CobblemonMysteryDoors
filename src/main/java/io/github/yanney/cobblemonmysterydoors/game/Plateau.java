@@ -45,6 +45,7 @@ public final class Plateau {
     private static final int BALL_RADIUS = 3, BULGE = 5, AIM_HEIGHT = 15;
     /** Place des joueurs : le centre de la salle, assez loin pour voir les trois portes et leurs écrans d'un coup. */
     static final int STAND_Z = -7;
+    private static final int WATCH_ASIDE = 4, WATCH_BACK = 3;
     /** Milieu de l'écran d'indice, au-dessus du sol. */
     public static final double PANEL_Y = 11.7;
     /** L'écran est posé au-dessus du cercle d'or, un bloc devant la porte. */
@@ -84,9 +85,11 @@ public final class Plateau {
         return 180 + (1 - door) * PANEL_TURN;
     }
 
-    public static Vec3 stand(int lane) {
+    /** Place de celui qui joue dans cette salle, ou de celui qui le regarde, en retrait du côté de l'autre salle. */
+    public static Vec3 stand(int lane, boolean playing) {
         BlockPos o = origin();
-        return new Vec3(o.getX() + laneX(lane) + 0.5, o.getY() + 1, o.getZ() + STAND_Z + 0.5);
+        int side = playing ? 0 : lane == 0 ? -WATCH_ASIDE : WATCH_ASIDE;
+        return new Vec3(o.getX() + laneX(lane) + side + 0.5, o.getY() + 1, o.getZ() + STAND_Z - (playing ? 0 : WATCH_BACK) + 0.5);
     }
 
     /** La porte (ou son écran) que ce joueur regarde, ou -1. */

@@ -136,11 +136,11 @@ class DoorScreen extends Screen {
         int room = sound() == null ? h : h - 22;
         boolean crying = Board.crying(Board.get().lane(), door);
         if (d.extra().isPresent()) {
-            c.clue(d.clue(), x, y, w / 2f - 3, room, Board.progress(), crying);
+            c.clue(d.clue(), x, y, w / 2f - 3, room, Board.progress(Board.get().lane()), crying);
             c.fill(x + w / 2f - 0.5f, y, 1, h, FairGui.CLOTH);
-            c.clue(d.extra().get(), x + w / 2f + 3, y, w / 2f - 3, room, Board.progress(), crying);
+            c.clue(d.extra().get(), x + w / 2f + 3, y, w / 2f - 3, room, Board.progress(Board.get().lane()), crying);
         } else {
-            c.clue(d.clue(), x, y, w, room, Board.progress(), crying);
+            c.clue(d.clue(), x, y, w, room, Board.progress(Board.get().lane()), crying);
         }
         Lighting.setupForFlatItems();
         g.flush();

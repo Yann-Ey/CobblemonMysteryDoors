@@ -54,8 +54,6 @@ public final class Lane {
     boolean wantsSwap;
     /** Porte fermée à clé par l'adversaire et porte piège révélée par le flair, -1 si aucune. */
     int locked = -1, trap = -1;
-    /** Temps qu'il reste à ce joueur quand l'adversaire l'a pressé, 0 sinon. */
-    int hurry;
     boolean ready;
 
     Lane(int index, UUID player, String name) {
@@ -104,7 +102,6 @@ public final class Lane {
         pick = -1;
         wantsSwap = false;
         locked = trap = -1;
-        hurry = 0;
     }
 
     public int pick() {

@@ -8,12 +8,14 @@ Chaque joueur met dans son dossier `mods` : Fabric API, Fabric Language Kotlin, 
 Le stade du combat final n'est pas fourni (licence). Le mod lit celui du mod gambling dans `config/cobblemongamble/arenas/`, ou le sien dans `config/cobblemonmysterydoors/`.
 
 ## Jouer
+On joue chacun son tour : l'un choisit et ouvre sa porte, l'autre regarde à côté de lui, puis on inverse. Celui qui commence change à chaque manche.
+
 1. `/portes menu` : joueurs, manches, indices, bonus et malus, combat final, puis « En route ! ». La touche H cache ou montre l'affichage de jeu.
 2. Clic droit avec la clé sur une porte : l'indice s'affiche en grand, on peut écrire le nom du Pokémon, puis « Choisir ».
 3. Nom deviné : le Pokémon est chromatique avec des IV parfaits. Une erreur ne coûte rien.
 4. Chaque joueur reçoit au hasard un bonus pour soi et un malus contre l'autre, à jouer une fois dans la partie :
    - bonus : longue-vue (deuxième indice), os (flair : montre sa porte piège) ou totem (seconde chance) ;
-   - malus : perle (échange forcé), barreaux (cadenas sur une porte adverse) ou montre (10 secondes pour choisir).
+   - malus : perle (en fin de manche, échange les deux Pokémon gagnés), barreaux (cadenas sur une porte adverse) ou montre (10 secondes pour choisir). Les deux derniers se jouent pendant le tour de l'autre.
 5. Après les manches, préparation de l'équipe (`/pret` quand on a fini), puis combat au niveau 50.
 
 | Commande | Effet |

@@ -57,11 +57,11 @@ final class PanelRenderer {
         if (door.mark() == BoardPayload.LOCKED) {
             c.text(Component.translatable("door.cobblemonmysterydoors.locked"), x, y, w, h, 2.5f, FairGui.RED);
         } else if (door.extra().isPresent()) {
-            c.clue(door.clue(), x, y, w / 2 - 2, h, Board.progress(), crying);
+            c.clue(door.clue(), x, y, w / 2 - 2, h, Board.progress(lane.index()), crying);
             c.fill(x + w / 2 - 0.5f, y, 1, h, CLOTH);
-            c.clue(door.extra().get(), x + w / 2 + 2, y, w / 2 - 2, h, Board.progress(), false);
+            c.clue(door.extra().get(), x + w / 2 + 2, y, w / 2 - 2, h, Board.progress(lane.index()), false);
         } else {
-            c.clue(door.clue(), x, y, w, h, Board.progress(), crying);
+            c.clue(door.clue(), x, y, w, h, Board.progress(lane.index()), crying);
         }
     }
 }

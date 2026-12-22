@@ -5,6 +5,7 @@
 - 2026-12-22, Yann veut un décor « plus joli, avec plus de relief » que des portes sur un mur sombre : grand stand de fête foraine, dans le style du menu (choix de Claude, à valider).
 - 2026-12-22 18:51, Yann : « fais un truc fermé ». Le stand est donc sous un chapiteau rayé, avec murs et toit : on ne voit jamais le ciel.
 - 2026-12-22 19:32, Yann trouve ce chapiteau « très carré », il veut plus arrondi. Remplacé par deux salles rondes sous coupole, avec des portes Poké Ball rondes et bombées (à valider).
+- 2026-12-22 20:17, Yann : les joueurs jouent chacun leur tour, pas en même temps. L'échange forcé passe donc en fin de manche (choix de Claude) : avant, il échangeait deux portes encore fermées.
 - Hérité des autres mods : tout en français, stade du mod gambling, pas de filet de sécurité, pas d'AllTheMons, pas de sons personnalisés (sauf l'indice en musique, demandé le 2026-12-22).
 - 2026-12-22 : style commun aux mods. Menu en stand de fête foraine, affichage de jeu sans cadre ni bois (sauf les enseignes d'annonce), notifications en une icône et deux ou trois mots, touche H pour tout cacher. `FairGui`, `FairButton`, `SetupScreen` et `tools/art/fairground.py` viennent de CobblemonShinyRace.
 - 2026-12-22 : 8 indices de plus demandés par Yann : couleurs du shiny, couleurs inversées, attaques emblématiques, talent caché, musique jouée dans le jeu, nom dans une autre langue, catégorie d'espèce, numéro du Pokédex.
