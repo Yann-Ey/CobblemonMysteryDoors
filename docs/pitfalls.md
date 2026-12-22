@@ -21,3 +21,4 @@
 
 ## Joueurs
 Un spectateur ou un joueur sans Pokémon ne doit jamais être mis dans un combat (`Parties.canFight`).
+- **Combat figé dans les tests** : le serveur de test a une distance de simulation de 0. L'animation d'envoi d'un Pokémon ne finit jamais s'il est hors du tronçon du joueur. `join` la règle à 10.

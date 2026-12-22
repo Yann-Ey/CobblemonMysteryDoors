@@ -246,6 +246,8 @@ public class FullGameTest implements FabricGameTest {
 
     private static ServerPlayer join(GameTestHelper helper, String name) {
         MinecraftServer server = helper.getLevel().getServer();
+        // Zéro sur un serveur de test : un Pokémon envoyé un peu loin resterait figé, et le combat avec lui.
+        server.getPlayerList().setSimulationDistance(10);
         GameProfile profile = new GameProfile(UUID.randomUUID(), name);
         ServerPlayer player = new ServerPlayer(server, helper.getLevel(), profile, ClientInformation.createDefault());
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
