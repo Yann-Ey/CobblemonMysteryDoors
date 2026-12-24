@@ -33,8 +33,14 @@ public class CobblemonMysteryDoorsClient implements ClientModInitializer {
             if (Board.mine(payload.door()) != null) context.client().setScreen(new DoorScreen(payload.door()));
         });
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) -> GameHud.receive(payload));
-        ClientPlayNetworking.registerGlobalReceiver(NoticePayload.TYPE, (payload, context) -> GameHud.receive(payload));
-        ClientPlayNetworking.registerGlobalReceiver(SignPayload.TYPE, (payload, context) -> GameHud.receive(payload));
+        ClientPlayNetworking.registerGlobalReceiver(NoticePayload.TYPE, (payload, context) -> {
+            GameHud.receive(payload);
+            BrollMarks.notice(payload);
+        });
+        ClientPlayNetworking.registerGlobalReceiver(SignPayload.TYPE, (payload, context) -> {
+            GameHud.receive(payload);
+            BrollMarks.sign(payload);
+        });
         ClientPlayNetworking.registerGlobalReceiver(MusicPayload.TYPE, (payload, context) -> MusicClip.receive(payload));
         KeyBindingHelper.registerKeyBinding(HUD_KEY);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
