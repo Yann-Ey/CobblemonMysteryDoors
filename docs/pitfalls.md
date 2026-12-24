@@ -22,3 +22,8 @@
 ## Joueurs
 Un spectateur ou un joueur sans Pokémon ne doit jamais être mis dans un combat (`Parties.canFight`).
 - **Combat figé dans les tests** : le serveur de test a une distance de simulation de 0. L'animation d'envoi d'un Pokémon ne finit jamais s'il est hors du tronçon du joueur. `join` la règle à 10.
+
+## Stade
+- **Chunks gardés chargés** : sans ticket (`ArenaStructure.HOLD`), chaque bloc posé loin des joueurs recharge son chunk et fige le serveur.
+- **Pose chunk par chunk** (`ArenaFile.order`) : couche par couche, la première fait de l'ombre sur tout le terrain et l'image se fige chez les joueurs proches.
+- **Toit** : le stade est au-dessus du point de départ du monde. `ArenaZone` redescend sur le terrain un joueur sans lit qui réapparaît.

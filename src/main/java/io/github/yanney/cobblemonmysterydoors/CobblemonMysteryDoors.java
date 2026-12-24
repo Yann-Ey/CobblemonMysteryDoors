@@ -38,6 +38,7 @@ public class CobblemonMysteryDoors implements ModInitializer {
             ArenaStructure.tickPaste(server);
             ArenaStructure.tickLights(server);
         });
+        ArenaStructure.register();
         ServerLifecycleEvents.SERVER_STARTED.register(GameManager::restore);
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             GameManager.shutdown(server);
