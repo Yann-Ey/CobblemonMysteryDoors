@@ -13,6 +13,9 @@
     "main": ["io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors"],
     "client": ["io.github.yanney.cobblemonmysterydoors.client.CobblemonMysteryDoorsClient"]
   },
+  "mixins": [
+    "cobblemonmysterydoors.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.16.0",
     "minecraft": "~1.21.1",

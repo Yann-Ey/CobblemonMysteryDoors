@@ -1,8 +1,13 @@
 package io.github.yanney.cobblemonmysterydoors.game;
 
+import com.cobblemon.mod.common.api.Priority;
+import com.cobblemon.mod.common.api.events.CobblemonEvents;
+import com.cobblemon.mod.common.api.events.entity.SpawnEvent;
+import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.Util;
@@ -35,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /**
  * Arène « copiée » d'une map : une zone sauvegardée avec /portes arena save, recollée centrée en 0,0
@@ -50,12 +56,16 @@ public final class ArenaStructure {
 
     private ArenaStructure() {}
 
-    /** Personne n'apparaît sur le toit du stade : voir {@link ArenaZone}. */
+    /** Personne n'apparaît sur le toit du stade, ni aucune créature dedans : voir {@link ArenaZone}. */
     public static void register() {
         ServerPlayerEvents.AFTER_RESPAWN.register((before, player, alive) -> {
             if (!alive) ArenaZone.afterRespawn(player);
         });
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> ArenaZone.afterJoin(handler.getPlayer()));
+        ServerLifecycleEvents.SERVER_STARTED.register(ArenaZone::load);
+        CobblemonEvents.POKEMON_ENTITY_SPAWN.subscribe(Priority.HIGHEST, (Consumer<SpawnEvent<PokemonEntity>>) e -> {
+            if (ArenaZone.noSpawn(e.getSpawnablePosition().getWorld(), e.getSpawnablePosition().getPosition())) e.cancel();
+        });
     }
 
     private static String fileName() {
@@ -278,7 +288,7 @@ public final class ArenaStructure {
         if (pasteIndex < 0) return;
         if (pasteIndex == 0 && !chunksLoaded()) return; // ils se préparent en arrière-plan
         long until = System.nanoTime() + PASTE_BUDGET_NS;
-        long ticks = Math.max(1, GameManager.secondsLeft() * 20 - LIGHTS_MARGIN_TICKS);
+        long ticks = Math.max(1, GameManager.secondsToStadium() * 20 - LIGHTS_MARGIN_TICKS);
         int stop = (int) Math.min(pasteFile.size(), pasteIndex + Math.max(pasteFile.size() / PASTE_TICKS,
                 (pasteFile.size() - pasteIndex) / ticks) + 1);
         try {

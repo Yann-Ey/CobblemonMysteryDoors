@@ -27,3 +27,6 @@ Un spectateur ou un joueur sans Pokémon ne doit jamais être mis dans un combat
 - **Chunks gardés chargés** : sans ticket (`ArenaStructure.HOLD`), chaque bloc posé loin des joueurs recharge son chunk et fige le serveur.
 - **Pose chunk par chunk** (`ArenaFile.order`) : couche par couche, la première fait de l'ombre sur tout le terrain et l'image se fige chez les joueurs proches.
 - **Toit** : le stade est au-dessus du point de départ du monde. `ArenaZone` redescend sur le terrain un joueur sans lit qui réapparaît.
+- **Plateau** : il est à 1 000 blocs du départ. `Plateau.tickBuilding` attend que ses chunks soient chargés en arrière-plan avant de poser quoi que ce soit.
+- **Joueurs prêts tout de suite** : le stade se pose dès la dernière manche, sinon le reste se colle d'un coup à l'entrée et le jeu se fige.
+- Le stade est sombre par endroits : `ArenaZone.noSpawn` y bloque les apparitions de Minecraft (mixin) et de Cobblemon.

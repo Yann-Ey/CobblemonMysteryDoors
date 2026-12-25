@@ -4,15 +4,18 @@ import com.cobblemon.mod.common.CobblemonEntities;
 import com.cobblemon.mod.common.entity.pokemon.PokemonEntity;
 import com.cobblemon.mod.common.pokemon.Pokemon;
 import com.cobblemon.mod.common.pokemon.properties.UncatchableProperty;
+import io.github.yanney.cobblemonmysterydoors.CobblemonMysteryDoors;
 import io.github.yanney.cobblemonmysterydoors.config.DoorsConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.TicketType;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
@@ -23,10 +26,13 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 /**
  * Le plateau de jeu dans le ciel : deux allées de trois portes en forme de Poké Ball, face au sud.
@@ -63,6 +69,10 @@ public final class Plateau {
             .setValue(ButtonBlock.FACE, AttachFace.WALL).setValue(ButtonBlock.FACING, Direction.NORTH);
 
     private static final Deque<Map.Entry<BlockPos, BlockState>> PENDING = new ArrayDeque<>();
+    /** Garde les chunks du plateau chargés jusqu'à l'arrivée des joueurs : les charger pendant la pose fige le serveur. */
+    private static final TicketType<ChunkPos> HOLD = TicketType.create(CobblemonMysteryDoors.MOD_ID + ":plateau",
+            Comparator.comparingLong(ChunkPos::toLong), 200);
+    private static Set<ChunkPos> held = Set.of();
 
     private Plateau() {}
 
@@ -115,6 +125,7 @@ public final class Plateau {
         Decor.plan(plan, origin());
         close(plan::put, false);
         PENDING.addAll(plan.entrySet());
+        held = plan.keySet().stream().map(ChunkPos::new).collect(Collectors.toSet());
     }
 
     /** Un bloc de la porte : une Poké Ball ronde, dorée à la dernière manche. */
@@ -142,6 +153,8 @@ public final class Plateau {
     }
 
     static void tickBuilding(ServerLevel level) {
+        for (ChunkPos chunk : held) level.getChunkSource().addRegionTicket(HOLD, chunk, 0, chunk);
+        for (ChunkPos chunk : held) if (level.getChunkSource().getChunkNow(chunk.x, chunk.z) == null) return; // en préparation
         for (int n = 0; n < BLOCKS_PER_TICK && !PENDING.isEmpty(); n++) {
             Map.Entry<BlockPos, BlockState> e = PENDING.poll();
             set(level, e.getKey(), e.getValue());
