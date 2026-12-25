@@ -109,6 +109,11 @@ public final class GameManager {
         return Math.max(0, left / 20);
     }
 
+    /** Temps restant, au plus, avant l'entrée au stade. */
+    static int secondsToStadium() {
+        return secondsLeft() + (phase == Phase.PREP ? 0 : DoorsConfig.get().game.prepSeconds);
+    }
+
     public static List<Lane> lanes() {
         return List.copyOf(LANES);
     }
@@ -256,7 +261,10 @@ public final class GameManager {
             FinalBattle.tick(srv);
             return;
         }
-        if (phase == Phase.PREP && !arenaPrepared && LANES.size() == 2) arenaPrepared = ArenaStructure.startWhenLoaded(server);
+        // Dès la dernière manche : si les deux joueurs sont prêts tout de suite, le stade est déjà posé.
+        if (!arenaPrepared && LANES.size() == 2 && (phase == Phase.PREP || round >= clues.size() - 1)) {
+            arenaPrepared = ArenaStructure.startWhenLoaded(server);
+        }
         if (phase == Phase.OPEN) tickOpening(total - left);
         if (phase == Phase.THINK && left <= 100 && left % 20 == 0) Say.soundAll(srv, SoundEvents.NOTE_BLOCK_HAT, 1.5f);
         if (left-- > 0) return;

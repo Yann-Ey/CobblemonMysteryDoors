@@ -278,7 +278,7 @@ public final class ArenaStructure {
         if (pasteIndex < 0) return;
         if (pasteIndex == 0 && !chunksLoaded()) return; // ils se préparent en arrière-plan
         long until = System.nanoTime() + PASTE_BUDGET_NS;
-        long ticks = Math.max(1, GameManager.secondsLeft() * 20 - LIGHTS_MARGIN_TICKS);
+        long ticks = Math.max(1, GameManager.secondsToStadium() * 20 - LIGHTS_MARGIN_TICKS);
         int stop = (int) Math.min(pasteFile.size(), pasteIndex + Math.max(pasteFile.size() / PASTE_TICKS,
                 (pasteFile.size() - pasteIndex) / ticks) + 1);
         try {
