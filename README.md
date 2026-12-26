@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/logo.png" width="256" alt="Logo de Portes mystère">
+</p>
+
 # Portes mystère
 
 Mod Fabric (Minecraft 1.21.1, Cobblemon 1.8.4) pour une partie à deux : à chaque manche, chaque joueur a trois portes et un seul indice par porte. Il en ouvre une, garde le Pokémon, et après six manches les deux équipes s'affrontent au stade.
