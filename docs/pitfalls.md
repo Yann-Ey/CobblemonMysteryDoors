@@ -30,3 +30,10 @@ Un spectateur ou un joueur sans Pokémon ne doit jamais être mis dans un combat
 - **Plateau** : il est à 1 000 blocs du départ. `Plateau.tickBuilding` attend que ses chunks soient chargés en arrière-plan avant de poser quoi que ce soit.
 - **Joueurs prêts tout de suite** : le stade se pose dès la dernière manche, sinon le reste se colle d'un coup à l'entrée et le jeu se fige.
 - Le stade est sombre par endroits : `ArenaZone.noSpawn` y bloque les apparitions de Minecraft (mixin) et de Cobblemon.
+
+## Enregistrement toutes les 30 s (2026-12-25)
+- Minecraft n'enregistre les joueurs que toutes les 5 min, mais les blocs et coffres en continu. `PlayerSaves` enregistre donc les joueurs toutes les 30 s, comme Cobblemon ses équipes.
+- Les fichiers sont écrits hors du fil du jeu : sur le PC de Yann, `PlayerList.saveAll()` y prenait 41 ms en général, une fois 1,1 s. Attendre la fin de l'écriture (`writing.join()`) avant que Minecraft n'écrive les mêmes.
+- Ne pas appeler `saveEverything` à la place : il réécrit aussi les entités et les chunks.
+- En solo, l'inventaire de l'hôte est relu dans `level.dat`, pas dans `playerdata`.
+- Restent à 5 min : succès, statistiques, objets posés au sol et autres entités. Mettre le jeu en pause en solo enregistre tout.

@@ -44,6 +44,7 @@ public class CobblemonMysteryDoors implements ModInitializer {
             GameManager.shutdown(server);
             ClueData.reset();
         });
+        PlayerSaves.register();
         LOGGER.info("Portes mystère chargé");
     }
 }
